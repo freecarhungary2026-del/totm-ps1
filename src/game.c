@@ -1,9 +1,9 @@
-/* A run, step by step (the original's GameController: StartGame, FixedUpdate, UpdateLava, UpdateTimers,
- * ActivatePowerup, SaveGame, SaveGameResults, StageCompleted). 60 steps a second, as its fixed step. */
+
+
 #include "inner.h"
 #include "data.h"
 
-/* ------------------------------------------------------------------ random numbers (no libc rand) */
+
 uint32_t tm_rand(tm_game *g) {
   uint32_t x = g->rng;
   x ^= x << 13, x ^= x >> 17, x ^= x << 5;
@@ -11,23 +11,23 @@ uint32_t tm_rand(tm_game *g) {
 }
 int tm_range(tm_game *g, int lo, int hi) { return hi > lo ? lo + (int)(tm_rand(g) % (uint32_t)(hi - lo)) : lo; }
 
-/* ------------------------------------------------------------------ rewards, landings */
-/* DotController.AplyReward: the points (the multiplier, plus 1 for ice) and the coins, kept at once */
+
+
 void tm_reward(tm_game *g, int additional, int coins) {
   g->score += (uint32_t)(additional + g->mult);
   if (coins) {
     g->coins = (uint16_t)(g->coins + coins);
-    g->p.coins += (uint32_t)coins;
+    if (!(g->mode == MODE_STAGE && g->stage >= TM_CUSTOM_BASE)) g->p.coins += (uint32_t)coins;
   }
 }
 
-/* SavePrevPosition: the last landing (revives and shield bounces come back to it); light balls follow it */
+
 void tm_save_prev(tm_game *g) {
   g->prev_x = g->x, g->prev_y = g->y, g->prev_face = g->face;
   tm_ball_checkpoint(g);
 }
 
-/* ActivateLava: off until the first dash; never in a bonus zone; the cannons and fishes wait a period more */
+
 void tm_lava_activate(tm_game *g, bool on) {
   if (on && g->bonus) return;
   if (g->lava_on != on) {
@@ -37,7 +37,7 @@ void tm_lava_activate(tm_game *g, bool on) {
   }
 }
 
-/* ChangeDotsToCoinsFromPosition: the dots from half a tile below the pickup up turn into coins, the lowest first */
+
 static void dots_to_coins(tm_game *g, int32_t y) {
   int y0 = tm_cell(y - HALF + TT - 1);
   int x0 = g->mode == MODE_STAGE ? 0 : g->lane_x, x1 = g->mode == MODE_STAGE ? g->w : g->lane_x + TM_LANE;
@@ -50,7 +50,7 @@ static void dots_to_coins(tm_game *g, int32_t y) {
       }
 }
 
-/* ActivatePowerup: on with its time (coin addict: a count of dots), or off */
+
 void tm_activate_powerup(tm_game *g, int which, bool on, int32_t y) {
   unsigned up = which >= PW_ADDICT ? g->p.upgrades[which - 1] : 0;
   if (on) {
@@ -72,10 +72,12 @@ void tm_activate_powerup(tm_game *g, int which, bool on, int32_t y) {
   } else {
     if (which == PW_BOOST) g->mult = (uint8_t)tm_level(g->p.xp);
     g->pw_time[which] = 0;
+    if (g->alive && !g->ev_won && (which == PW_SHIELD || which == PW_FREEZE || which == PW_MAGNET))
+      g->ev_sfx |= EV_SFX_POWER_OFF;
   }
 }
 
-/* the shield key (ProcessDblTap): one from the inventory, or a blink when there is none */
+
 static void use_shield(tm_game *g) {
   if (!g->alive || g->ev_won || g->pw_time[PW_SHIELD] > 0) return;
   if (g->p.shields >= 1) {
@@ -86,9 +88,9 @@ static void use_shield(tm_game *g) {
   }
 }
 
-/* ------------------------------------------------------------------ the masks' effects (StartGame) */
+
 static void apply_mask(tm_game *g) {
-  int64_t coin = 3277, bonus = 19661;   /* CoinChance 0.05, BonusCoinChance 0.3, x 65536 */
+  int64_t coin = 3277, bonus = 19661;
   int64_t pw = SEC(5), pwv = SEC(5), bz = SEC(40), bzv = SEC(20);
   int w[5] = {0, 10, 10, 10, 10};
   g->no_snakes = g->no_monkeys = 0;
@@ -110,7 +112,7 @@ static void apply_mask(tm_game *g) {
   for (int i = 0; i < 5; i++) g->pw_weight[i] = (int16_t)w[i];
 }
 
-/* ------------------------------------------------------------------ a new run */
+
 void tm_start(tm_game *g, int stage, uint32_t seed) {
   tm_progress keep = g->p;
   memset(g, 0, sizeof *g);
@@ -141,34 +143,35 @@ void tm_start(tm_game *g, int stage, uint32_t seed) {
     g->x = 6 * TT, g->y = 0;
     g->cam_target_x = tm_lane_centre(g);
   } else {
-    int lava = stage < 200 ? tm_stages[stage].extra : 0;
+    int lava = stage < TM_STAGES ? tm_stages[stage].extra : 0;
     g->lava_speed = g->lava_max = (int32_t)((int64_t)lava * (1 << 24) / 100);
-    g->colors = (uint8_t)((stage < 200 ? stage / 5 : stage - 200) % 13);
+    g->colors = (uint8_t)((stage < TM_STAGES ? stage / 5 : stage - TM_CUSTOM_BASE) % 13);
     tm_load_stage(g, stage);
   }
   g->cam_x = g->x, g->cam_y = g->y;
+  g->start_x = g->x, g->start_y = g->y;
   tm_save_prev(g);
 }
 
-/* ------------------------------------------------------------------ the view (FixedUpdate) */
+
 static void camera(tm_game *g) {
   if (g->mode == MODE_STAGE) {
-    g->cam_x += (g->x - g->cam_x) / 6;   /* Vector2.Lerp(camera, player, dt * 10) */
+    g->cam_x += (g->x - g->cam_x) / 6;
     g->cam_y += (g->y - g->cam_y) / 6;
     return;
   }
   if (g->cam_slide) {
-    /* to the bonus lane: from 1 unit a second, +10 each second, at most 20 */
+
     g->cam_slide_speed += UNITS(10.0f) / 60;
     if (g->cam_slide_speed > UNITS(20.0f)) g->cam_slide_speed = UNITS(20.0f);
     int32_t d = g->cam_slide_speed / 60, left = g->cam_target_x - g->cam_x;
     if (iabs(left) <= d) g->cam_x = g->cam_target_x, g->cam_slide = 0;
     else g->cam_x += left > 0 ? d : -d;
   } else {
-    g->cam_x += (g->cam_target_x - g->cam_x) / 3;   /* Lerp(x, target, dt * 20) */
+    g->cam_x += (g->cam_target_x - g->cam_x) / 3;
   }
   if (g->running) {
-    /* the bonus run: the view leads the player by up to 0.6 units */
+
     if (g->run_go) {
       g->cam_lead += UNITS(1.0f) / 60;
       if (g->cam_lead > UNITS(0.6f)) g->cam_lead = UNITS(0.6f);
@@ -178,18 +181,18 @@ static void camera(tm_game *g) {
     }
     g->cam_y = g->y + g->cam_lead;
   } else {
-    /* after a landing the view eases in: Lerp(y, player, 0.15 + 0.85 t^2), t up to 1 in a second */
+
     if (g->cam_ease < 1024) g->cam_ease = g->cam_ease + 17 > 1024 ? 1024 : g->cam_ease + 17;
     int32_t p = 154 + (int32_t)((int64_t)870 * g->cam_ease * g->cam_ease >> 20);
     g->cam_y += (int32_t)((int64_t)(g->y - g->cam_y) * p >> 10);
   }
 }
 
-/* ------------------------------------------------------------------ the lava (UpdateLava) */
-#define LAVA_FALL ((int32_t)(3.0 / 0.12 * TT / 60 + 0.5))   /* 3 units a second */
+
+#define LAVA_FALL ((int32_t)(3.0 / 0.12 * TT / 60 + 0.5))
 
 int32_t tm_lava_shown(const tm_game *g) {
-  /* drawn (and deadly) at whole hundredths of a unit: 1024/3 units */
+
   int32_t q = g->lava_y * 3 / 1024;
   return q * 1024 / 3;
 }
@@ -197,8 +200,7 @@ int32_t tm_lava_shown(const tm_game *g) {
 static void lava(tm_game *g) {
   if (!g->lava_max) return;
   if (g->reviving == 1) {
-    /* ResetLavaAndResurectPlayer: down to 10.5 tiles below (and no lower than at the start) */
-    int32_t floor = g->y - LAVA_BELOW;
+    int32_t floor = g->prev_y - LAVA_BELOW;
     if (floor < -LAVA_BELOW) floor = -LAVA_BELOW;
     g->lava_sub = 0;
     if (g->lava_y > floor) g->lava_y -= LAVA_FALL;
@@ -206,7 +208,7 @@ static void lava(tm_game *g) {
     return;
   }
   if (g->lava_back) {
-    /* InvertLava: down to 10.5 tiles below the player (17 in a bonus zone) */
+
     int32_t floor = g->y - (g->bonus ? 17 * TT : LAVA_BELOW);
     g->lava_sub = 0;
     if (g->lava_y > floor) g->lava_y -= LAVA_FALL;
@@ -216,19 +218,19 @@ static void lava(tm_game *g) {
   if (!g->lava_on) return;
   int32_t gap = g->y - g->lava_y;
   int32_t mult = g->pw_time[PW_FREEZE] > 0 ? 0 : gap < 3 * TT ? 2048 + (int32_t)((int64_t)2048 * gap / (3 * TT)) : 4096;
-  /* the rise: speed x dt x mult, in 256ths of a unit */
+
   int64_t rise = (int64_t)g->lava_speed * 5 / 576 * mult / 4096;
   int64_t sub = (int64_t)g->lava_y * 256 + g->lava_sub + rise;
   g->lava_y = (int32_t)(sub >> 8), g->lava_sub = (int32_t)(sub & 255);
   if (g->lava_speed < g->lava_max) {
-    g->lava_speed += (int32_t)((239075 - g->lava_speed / 30) / 60);   /* + dt (0.01425 - speed / 30) */
+    g->lava_speed += (int32_t)((239075 - g->lava_speed / 30) / 60);
     if (g->lava_speed > g->lava_max) g->lava_speed = g->lava_max;
   }
   if (g->y - g->lava_y > 17 * TT) g->lava_y = g->y - 17 * TT, g->lava_sub = 0;
 }
 
-/* ------------------------------------------------------------------ the timers (UpdateTimers) */
-static void cannons_shoot(tm_game *g) {
+
+static bool tile_near(const tm_game *g, uint8_t want) {
   int x0, x1, y0, y1;
   if (g->mode == MODE_STAGE) x0 = 0, x1 = g->w, y0 = 0, y1 = g->h;
   else x0 = g->lane_x, x1 = g->lane_x + TM_LANE, y0 = g->ring_top - TM_H, y1 = g->ring_top;
@@ -236,16 +238,32 @@ static void cannons_shoot(tm_game *g) {
   if (y0 < cy - 24) y0 = cy - 24;
   if (y1 > cy + 25) y1 = cy + 25;
   for (int j = y0; j < y1; j++)
+    for (int i = x0; i < x1; i++)
+      if (tm_tile(g, i, j) == want) return true;
+  return false;
+}
+
+static void cannons_shoot(tm_game *g) {
+  int x0, x1, y0, y1;
+  if (g->mode == MODE_STAGE) x0 = 0, x1 = g->w, y0 = 0, y1 = g->h;
+  else x0 = g->lane_x, x1 = g->lane_x + TM_LANE, y0 = g->ring_top - TM_H, y1 = g->ring_top;
+  int cy = tm_cell(g->y);
+  if (y0 < cy - 24) y0 = cy - 24;
+  if (y1 > cy + 25) y1 = cy + 25;
+  bool fired = false;
+  for (int j = y0; j < y1; j++)
     for (int i = x0; i < x1; i++) {
       uint8_t t = tm_tile(g, i, j);
       if (!tm_is_cannon(t)) continue;
       int dx = t == T_CANNON_R ? 1 : t == T_CANNON_L ? -1 : 0, dy = t == T_CANNON_U ? 1 : t == T_CANNON_D ? -1 : 0;
       tm_spawn(g, A_BULLET, (i + dx) * TT, (j + dy) * TT, dx, dy);
+      fired = true;
     }
+  if (fired) g->ev_sfx |= EV_SFX_CANNON;
   g->cannon_flash = 12;
 }
 
-/* AddPowerup: a type by the masks' weights, put on the next section's coin spot */
+
 static void add_powerup(tm_game *g) {
   int total = 0;
   for (int i = 1; i < 5; i++) total += g->pw_weight[i];
@@ -271,7 +289,10 @@ static void timers(tm_game *g) {
   }
   if (--g->t_fish <= 0) {
     g->t_fish = (int16_t)(g->t_fish + SEC(2.1f));
-    if (shoot) g->fish_puff = SEC(0.8f), g->fish_frame_timer = 0;
+    if (shoot) {
+      g->fish_puff = SEC(0.8f), g->fish_frame_timer = 0;
+      if (tile_near(g, T_FISH)) g->ev_sfx |= EV_SFX_FISH_ATTACK;
+    }
   }
   if (g->mode != MODE_ARCADE || !g->lava_on || g->bonus || g->zone_changed) return;
   if (g->cd_bonus > 0 && --g->cd_bonus <= 0) g->want_bonus = 1;
@@ -293,7 +314,7 @@ static void timers(tm_game *g) {
   }
 }
 
-/* a powerup left behind (more than 6 units below) is lost: the cooldown starts again */
+
 static void powerup_lost(tm_game *g) {
   if (!g->pw_spot) return;
   bool there = false;
@@ -302,7 +323,7 @@ static void powerup_lost(tm_game *g) {
     there = t >= T_ADDICT && t <= T_BOOST;
   }
   if (!there) {
-    g->pw_spot = 0;   /* taken (the pickup restarts the cooldown) or gone */
+    g->pw_spot = 0;
     if (g->pw_cooldown <= 0) g->pw_cooldown = tm_vary(g, g->pw_cool, g->pw_cool_var);
   } else if (g->y - g->pw_spot_y * TT > UNITS(6.0f)) {
     for (int i = 0; i < TM_LANE; i++) {
@@ -314,7 +335,7 @@ static void powerup_lost(tm_game *g) {
   }
 }
 
-/* the magnet (DotController): dots and coins within 2.5 tiles fly to the player, 30% of the way each step */
+
 static void magnet(tm_game *g) {
   if (g->alive && g->pw_time[PW_MAGNET] > 0) {
     int cx = tm_cell(g->x), cy = tm_cell(g->y);
@@ -345,7 +366,7 @@ static void magnet(tm_game *g) {
   }
 }
 
-/* the shared animations: coins, fishes, the cannons' flash, the gates */
+
 static void animate(tm_game *g) {
   if (g->cannon_flash > 0) g->cannon_flash--;
   if (g->pw_time[PW_FREEZE] > 0 && g->fish_puff) g->fish_puff = 0;
@@ -357,25 +378,40 @@ static void animate(tm_game *g) {
       g->fish_frame--;
     }
   }
-  if (g->fish_puff > 0 && --g->fish_puff == 0 && g->fish_frame > 2) g->fish_frame = 2;
-  if (g->gate_frame < 13 && g->tick % 6 == 0) g->gate_frame++;
+  if (g->fish_puff > 0 && --g->fish_puff == 0) {
+    if (g->fish_frame > 2) g->fish_frame = 2;
+    if (tile_near(g, T_FISH)) g->ev_sfx |= EV_SFX_FISH_OFF;
+  }
+  if (g->tick >= TM_INTRO_GATE_START) {
+    uint32_t e = g->tick - TM_INTRO_GATE_START;
+    g->gate_frame = e >= TM_INTRO_GATE_STEPS ? 13 : (int16_t)(e * 14 / TM_INTRO_GATE_STEPS);
+  }
   if (g->blink > 0) g->blink--;
   if (g->shake > 0 && g->tick % 2 == 0) g->shake--;
   if (g->color_wait > 0 && --g->color_wait == 0) tm_change_colors(g);
-  /* the player's frames: 10 a second (20 running) */
+  if (g->pstate == ST_ARRIVE && g->tick >= TM_INTRO_STEPS)
+    g->pstate = ST_IDLE, g->anim = 0, g->anim_timer = 0;
+
   if (++g->anim_timer >= (g->pstate == ST_RUN ? 3 : 6)) {
     g->anim_timer = 0;
-    g->anim++;
-    if (g->pstate == ST_ARRIVE && g->anim >= 8) g->pstate = ST_IDLE, g->anim = 0;
+    if (g->pstate == ST_ARRIVE) g->anim = (uint8_t)((g->anim + 1) % 8);
+    else g->anim++;
   }
 }
 
-/* ------------------------------------------------------------------ a step */
+
 void tm_step(tm_game *g, int dir, bool shield) {
   static const int8_t dirs[4][2] = {{-1, 0}, {1, 0}, {0, 1}, {0, -1}};
   g->tick++;
+  if (g->revive_grace > 0) g->revive_grace--;
   g->ev_power = 0;
   g->ev_sfx = 0;
+  g->ev_zone = 0;
+  if (g->pstate == ST_ARRIVE && g->tick <= TM_INTRO_STEPS) {
+    animate(g);
+    return;
+  }
+  if (g->zone_snd_timer > 0 && --g->zone_snd_timer == 0) g->ev_zone |= EV_ZONE_LAND;
   if (shield) use_shield(g);
   if (g->buf_timer > 0) g->buf_timer--;
   if (dir >= 0 && dir < 4 && g->alive && !g->reviving) tm_swipe(g, dirs[dir][0], dirs[dir][1]);
@@ -389,12 +425,14 @@ void tm_step(tm_game *g, int dir, bool shield) {
   lava(g);
   if (g->alive && !g->ev_won && g->lava_max && tm_lava_shown(g) > g->y - HALF) tm_hurt(g, g->x, g->lava_y);
   if (g->reviving == 2) {
-    /* PlayerController.Resurect: back at the last landing */
+
     g->reviving = 0;
     g->alive = 1, g->ev_dead = 0;
     g->x = g->prev_x, g->y = g->prev_y, g->face = g->prev_face;
     g->dx = g->dy = 0, g->bounce = 0, g->buf_timer = 0, g->ride = 0;
     g->pstate = g->running ? ST_RUN : ST_IDLE, g->anim = 0;
+    g->revive_grace = 90;
+    g->blink = 60;
   }
   timers(g);
   if (g->mode == MODE_ARCADE) {
@@ -404,45 +442,53 @@ void tm_step(tm_game *g, int dir, bool shield) {
   animate(g);
 }
 
-/* ------------------------------------------------------------------ the end of a run */
+
 int tm_revives_left(const tm_game *g) { return (g->mode == MODE_STAGE ? 1 : 3) - g->revives; }
 
-/* SaveGame: 200 coins; bats and light balls near the player and teeth at its height go, monkeys and snakes too;
- * the lava falls back, then the player comes back at its last landing */
+
+
 bool tm_revive(tm_game *g) {
   if (g->alive || tm_revives_left(g) <= 0 || g->p.coins < 200) return false;
   g->p.coins -= 200;
   g->revives++, g->used_revive = 1;
   for (int i = 0; i < TM_ACTORS; i++) {
     tm_actor *a = &g->a[i];
-    int64_t dx = a->x - g->x, dy = a->y - g->y;
-    if (a->type == A_BAT && dx * dx + dy * dy < (int64_t)(2 * TT) * (2 * TT)) tm_fx(g, FX_BANG, a->x, a->y, 0, 0), a->type = A_NONE;
+    if (a->type == A_BAT || a->type == A_BULLET || a->type == A_ROCK || a->type == A_MONKEY || a->type == A_SPIKESM) {
+      int64_t dx = a->x - g->x, dy = a->y - g->y;
+      if (dx * dx + dy * dy < (int64_t)(5 * TT) * (5 * TT)) tm_fx(g, FX_BANG, a->x, a->y, 0, 0);
+      a->type = A_NONE;
+    }
   }
   for (int b = 0; b < TM_BALLS; b++) {
     tm_ball *bl = &g->ball[b];
-    int64_t dx = bl->x - g->x, dy = bl->y - g->y;
-    if (bl->active && dx * dx + dy * dy < (int64_t)(2 * TT) * (2 * TT))
-      bl->x = bl->home_x, bl->y = bl->home_y, bl->awake = 0, bl->next = bl->n = 0;
+    if (!bl->active) continue;
+    bl->x = bl->home_x, bl->y = bl->home_y, bl->awake = 0, bl->next = bl->n = 0, bl->wait = 18, bl->speed = 0;
   }
-  int cy = tm_cell(g->y);
   int x0 = g->mode == MODE_STAGE ? 0 : g->lane_x, x1 = g->mode == MODE_STAGE ? g->w : g->lane_x + TM_LANE;
-  for (int j = cy - 1; j <= cy + 1; j++)
-    for (int i = x0; i < x1; i++) {
-      uint8_t t = tm_tile(g, i, j);
-      if (t == T_TEETH_R || t == T_TEETH_L) tm_set(g, i, j, T_EMPTY), tm_fx(g, FX_BANG, i * TT, j * TT, 0, 0);
-    }
+  int ys[2] = {tm_cell(g->y), tm_cell(g->prev_y)};
+  for (int k = 0; k < 2; k++)
+    for (int j = ys[k] - 1; j <= ys[k] + 1; j++)
+      for (int i = x0; i < x1; i++) {
+        uint8_t t = tm_tile(g, i, j);
+        if (t == T_TEETH_R || t == T_TEETH_L) tm_set(g, i, j, T_EMPTY), tm_fx(g, FX_BANG, i * TT, j * TT, 0, 0);
+      }
   tm_remove_monkeys(g);
   tm_remove_snakes(g);
+  g->fish_puff = 0;
+  g->fish_frame = 0;
+  g->fish_frame_timer = 0;
   g->lava_back = 0;
-  g->reviving = g->lava_max ? 1 : 2;   /* (no lava: nothing to wait for) */
+  g->lava_sub = 0;
+  g->reviving = g->lava_max ? 1 : 2;
+  if (!g->lava_max) g->revive_grace = 90;
   return true;
 }
 
-/* SaveGameResults (and StageCompleted for a cleared stage): the best, the points into the level, the missions,
- * a stage's stars and its all-dots reward */
+
 void tm_end_run(tm_game *g) {
   if (g->played) return;
   g->played = 1;
+  if (g->mode == MODE_STAGE && g->stage >= TM_CUSTOM_BASE) return;
   tm_progress *p = &g->p;
   if (g->mode == MODE_ARCADE) {
     if (g->score > p->best) p->best = g->score;
@@ -451,10 +497,10 @@ void tm_end_run(tm_game *g) {
   p->xp += g->score;
   tm_mission_add(p, 2, g->dots);
   tm_mission_add(p, 3, g->stars);
-  if (g->mode == MODE_STAGE && g->ev_won && g->stage >= 0 && g->stage < 200) {
+  if (g->mode == MODE_STAGE && g->ev_won && g->stage >= 0 && g->stage < TM_LEVELS) {
     int s = g->stage;
     if (g->stars > p->stars[s]) p->stars[s] = (uint8_t)g->stars;
-    if (s + 1 > p->reached && s + 1 < 200) p->reached = (uint8_t)(s + 1);
+    if (s + 1 > p->reached && s + 1 < TM_LEVELS) p->reached = (uint16_t)(s + 1);
     bool all = g->dots >= g->dots_all;
     if (all && !(p->dots_paid[s >> 3] >> (s & 7) & 1)) {
       p->dots_paid[s >> 3] |= (uint8_t)(1 << (s & 7));

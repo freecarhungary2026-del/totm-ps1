@@ -126,7 +126,7 @@ uint32_t plat_keys(void) {
     if (!(b & PAD_CROSS)) k |= K_OK;
     if (!(b & PAD_CIRCLE)) k |= K_BACK;
     if (!(b & PAD_START)) k |= K_START;
-    if (!(b & PAD_SELECT)) k |= K_HOME;
+    if (!(b & PAD_SELECT)) k |= K_SELECT;
   }
   return k;
 }

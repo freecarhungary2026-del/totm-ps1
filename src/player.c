@@ -1,12 +1,12 @@
-/* The player (the original's PlayerController): dashes at 5 units a second until something stops it, a raycast
- * from its leading edge each step; then what it touches, as the original's trigger colliders do (the player is a
- * circle of radius 0.375 tile; dots and coins 0.17, tiles' boxes 0.5, tramplins 0.33). */
+
+
+
 #include "inner.h"
 
-#define R_DOT 2219                    /* 0.375 + 0.167 tile: dots, coins, powerups, the bonus door */
-#define R_BOX 3584                    /* 0.375 + 0.5: stars, the exit, portals, timer walls, close bricks... */
-#define R_TRAMP 2901                  /* 0.375 + 0.333: tramplins */
-#define R_TRAP 3243                   /* 0.375 + 0.417: the trap spikes' triggers, the last landing's marker */
+#define R_DOT 2219
+#define R_BOX 3584
+#define R_TRAMP 2901
+#define R_TRAP 3243
 
 bool tm_standing(const tm_game *g) { return !g->dx && !g->dy; }
 
@@ -17,7 +17,7 @@ void tm_set_dir(tm_game *g, int dx, int dy) {
   }
 }
 
-/* CanJumpWithDirection: not into the wall it rests against */
+
 static bool can_jump(const tm_game *g, int dx, int dy) {
   if (!dx && !dy) return false;
   if (dy == 1 && g->face == 2) return false;
@@ -27,7 +27,7 @@ static bool can_jump(const tm_game *g, int dx, int dy) {
   return true;
 }
 
-/* JumpWithDirection */
+
 static bool jump(tm_game *g, int dx, int dy) {
   if (!can_jump(g, dx, dy)) return false;
   g->ride = 0;
@@ -38,18 +38,18 @@ static bool jump(tm_game *g, int dx, int dy) {
   return true;
 }
 
-/* ProcessSwipe */
+
 void tm_swipe(tm_game *g, int dx, int dy) {
   if (!g->alive) return;
   if (g->running && dy) dx = dy = 0;
   if (tm_standing(g)) {
     if (jump(g, dx, dy)) tm_lava_activate(g, true);
   } else {
-    g->buf_dx = (int8_t)dx, g->buf_dy = (int8_t)dy, g->buf_timer = 8;   /* 0.133 s */
+    g->buf_dx = (int8_t)dx, g->buf_dy = (int8_t)dy, g->buf_timer = 8;
   }
 }
 
-/* GameController.PlayerLandedWithDirection */
+
 void tm_land(tm_game *g) {
   g->cam_ease = 0;
   g->shake = 2;
@@ -59,7 +59,7 @@ void tm_land(tm_game *g) {
   }
 }
 
-/* StopByObjectTransform's end: standing, facing the wall, a pending dash goes */
+
 static void stand(tm_game *g, int odx, int ody) {
   g->face = (uint8_t)(odx > 0 ? 1 : odx < 0 ? 3 : ody > 0 ? 2 : 0);
   g->pstate = g->running ? ST_RUN : ST_IDLE;
@@ -87,10 +87,11 @@ void tm_stop_at(tm_game *g, int32_t x, int32_t y, bool save) {
   stand(g, odx, ody);
 }
 
-/* DamageByObject from something at (kx, ky): a shield takes it (and the player flies back to its last landing),
- * else death */
+
+
 void tm_hurt(tm_game *g, int32_t kx, int32_t ky) {
   if (!g->alive || g->ev_won) return;
+  if (g->revive_grace > 0) return;
   if (g->pw_time[PW_SHIELD] > 0) {
     tm_activate_powerup(g, PW_SHIELD, false, 0);
     g->lava_back = 1;
@@ -113,7 +114,7 @@ void tm_hurt(tm_game *g, int32_t kx, int32_t ky) {
   tm_fx(g, FX_DEATH, g->x, g->y, 0, 0);
 }
 
-/* is (px, py) the rotor part of some rotor? */
+
 static int rotor_of(const tm_game *g, int px, int py) {
   for (int r = 0; r < TM_ROTORS; r++) {
     const tm_rotor *ro = &g->rotor[r];
@@ -125,11 +126,11 @@ static int rotor_of(const tm_game *g, int px, int py) {
   return -1;
 }
 
-/* what the player's dash runs into (its raycast's layers: walls, ice, cannons, fish, rotors, timer walls while
- * closed; platform bricks apart) */
+
+
 static bool blocks_player(const tm_game *g, int x, int y) { return tm_solid(g, x, y); }
 
-/* PlayerController.FixedUpdate */
+
 void tm_player_step(tm_game *g) {
   if (!g->alive || g->ev_won) return;
   if (g->skip) {
@@ -143,11 +144,11 @@ void tm_player_step(tm_game *g) {
     g->trail += step;
     int dx = g->dx, dy = g->dy;
     int32_t pos = dx ? g->x : g->y, lat = dx ? g->y : g->x;
-    int32_t le = pos + (dx + dy) * HALF;            /* the leading edge */
+    int32_t le = pos + (dx + dy) * HALF;
     int lane_c = tm_cell(lat);
-    /* the first cell whose near face is within [le, le + step] along the way */
+
     int32_t best = step + 1;
-    int bx = 0, by = 0, kind = 0;                   /* kind 1 a cell, 2 a platform brick */
+    int bx = 0, by = 0, kind = 0;
     int bplat = -1;
     int c0 = dx + dy > 0 ? (int)((le + HALF + TT - 1) >> 12) : (int)((le - HALF) >> 12);
     for (int k = 0; k < 3; k++) {
@@ -177,7 +178,7 @@ void tm_player_step(tm_game *g) {
       uint8_t t = tm_tile(g, bx, by);
       int32_t sx = (bx - dx) * TT, sy = (by - dy) * TT;
       if (t == T_ICE) {
-        /* IceController: broken on the way, 1 + the multiplier, a coin if its roll won; the dash goes on */
+
         uint8_t lk = tm_look(g, bx, by);
         tm_set(g, bx, by, T_EMPTY);
         tm_reward(g, 1, (lk & 32) ? 1 : 0);
@@ -195,7 +196,7 @@ void tm_player_step(tm_game *g) {
         if (t == T_TIMER_WALL) g->rest_on = 1, g->rest_x = (int16_t)bx, g->rest_y = (int16_t)by;
       }
     } else if (kind == 2) {
-      /* StopByPlatformBrick: beside the brick, riding the platform */
+
       const tm_platform *pl = &g->plat[bplat];
       int32_t ux = 0, uy = 0;
       for (int i = 0; i < pl->count; i++)
@@ -207,10 +208,10 @@ void tm_player_step(tm_game *g) {
       g->x += dx * step, g->y += dy * step;
     }
   }
-  if (g->running && g->run_go && g->alive) g->y += 1138;   /* the bonus run: 2 units a second up */
+  if (g->running && g->run_go && g->alive) g->y += 1138;
 }
 
-/* ------------------------------------------------------------------ what it touches */
+
 static bool near_box(const tm_game *g, int cx, int cy, int32_t r) {
   return iabs(g->x - cx * TT) < r && iabs(g->y - cy * TT) < r;
 }
@@ -219,7 +220,7 @@ static bool near_dot(const tm_game *g, int cx, int cy) {
   return (int64_t)dx * dx + (int64_t)dy * dy < (int64_t)R_DOT * R_DOT;
 }
 
-/* the other portal of the pair, in the same section (the nearest one with the pair's number) */
+
 static bool partner(const tm_game *g, int x, int y, int pair, int *ox, int *oy) {
   int best = 1 << 30;
   int x0 = g->mode == MODE_STAGE ? 0 : x - 13, x1 = g->mode == MODE_STAGE ? g->w - 1 : x + 13;
@@ -269,7 +270,7 @@ void tm_player_triggers(tm_game *g) {
           g->shake = 3;
           tm_fx(g, FX_POWER, i * TT, j * TT, 0, 0);
           tm_activate_powerup(g, t - T_ADDICT + 1, true, j * TT);
-          g->pw_cooldown = tm_vary(g, g->pw_cool, g->pw_cool_var);   /* ResetPowerupTimer */
+          g->pw_cooldown = tm_vary(g, g->pw_cool, g->pw_cool_var);
         }
       } else if (t == T_STAR) {
         if (near_box(g, i, j, R_BOX)) {
@@ -297,8 +298,8 @@ void tm_player_triggers(tm_game *g) {
             tm_fx(g, FX_PORTAL, ox * TT, oy * TT, 0, 0);
             g->trail = 0;
             if (blocks_player(g, ox + g->dx, oy + g->dy)) {
-              /* a wall right past the other portal: the next raycast starts inside it and stops the player on
-               * the portal, facing that wall */
+
+
               g->x = ox * TT, g->y = oy * TT;
               tm_stop_at(g, ox * TT, oy * TT, true);
               g->portal_cell = tm_index(g, ox, oy) + 1;
@@ -323,6 +324,7 @@ void tm_player_triggers(tm_game *g) {
             stand(g, odx, ody);
             tm_set_dir(g, ndx, ndy);
             g->tramp_cell = idx;
+            g->ev_sfx |= EV_SFX_TRAMPOLIN;
             tm_fx(g, FX_JUMP, i * TT, j * TT, ndx, ndy);
           }
         }
@@ -331,6 +333,7 @@ void tm_player_triggers(tm_game *g) {
           tm_set(g, i, j, T_EMPTY);
           g->pstate = ST_LONG;
           tm_bonus_zone(g, i, j);
+          g->zone_snd_timer = 72;
         }
       } else if (t == T_ZONE_EXIT) {
         if (near_box(g, i, j, R_BOX) && g->mode == MODE_ARCADE) {
@@ -338,6 +341,7 @@ void tm_player_triggers(tm_game *g) {
             if (!g->zone_changed) {
               g->pstate = ST_LONG;
               tm_change_zone(g);
+              g->zone_snd_timer = 72;
             }
           } else {
             tm_fx(g, FX_JUMP, g->x, g->y, 0, 1);
@@ -359,7 +363,7 @@ void tm_player_triggers(tm_game *g) {
       }
     }
   if (!g->alive) return;
-  /* OnTriggerExit: a close brick left becomes a wall, a timer wall left closes for 2 s */
+
   for (int k = 0; k < g->in_n; k++) {
     bool still = false;
     for (int m = 0; m < in_n; m++) still |= in_x[m] == g->in_x[k] && in_y[m] == g->in_y[k];
@@ -378,7 +382,7 @@ void tm_player_triggers(tm_game *g) {
   for (int m = 0; m < in_n; m++) g->in_x[m] = in_x[m], g->in_y[m] = in_y[m];
   g->tramp_cell = tramp;
   if (!portal) g->portal_cell = 0;
-  /* trap spikes: the open cells round a trap-spikes block arm it */
+
   static const int8_t d4[4][2] = {{0, 1}, {-1, 0}, {1, 0}, {0, -1}};
   for (int j = cy - 1; j <= cy + 1; j++)
     for (int i = cx - 1; i <= cx + 1; i++) {
@@ -386,7 +390,7 @@ void tm_player_triggers(tm_game *g) {
       for (int k = 0; k < 4; k++)
         if (tm_tile(g, i - d4[k][0], j - d4[k][1]) == T_MSPIKES) tm_arm_trap(g, i, j, d4[k][0], d4[k][1]);
     }
-  /* the shield's bounce stops at the last landing (the prevPos marker) */
+
   if (g->bounce && !tm_standing(g) && iabs(g->x - g->prev_x) < R_TRAP && iabs(g->y - g->prev_y) < R_TRAP) {
     g->x = g->prev_x, g->y = g->prev_y;
     g->face = g->prev_face;

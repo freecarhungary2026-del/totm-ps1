@@ -1,6 +1,6 @@
-/* What a player keeps between runs: the original's settings (RSettings.InitDefaults), the shop, the masks
- * (BlockMaskController), the missions (DataManager's mission functions) and the chest's wheel
- * (RouletteController). */
+
+
+
 #include <string.h>
 #include "game.h"
 #include "np_text.h"
@@ -8,28 +8,32 @@
 const uint32_t tm_level_xp[20] = {0, 1000, 3600, 8670, 17458, 31738, 54015, 87802, 138000, 211415, 317460, 469104,
                                   684163, 987038, 1411063, 2001669, 2820643, 3951851, 5508926, 7645579};
 const uint16_t tm_upgrade_cost[9] = {200, 400, 800, 1000, 1500, 2000, 3000, 4000, 5000};
-/* by upgrade level: coin addict (dots), freeze, magnet, score booster (seconds) */
+
 const uint8_t tm_powerup_secs[4][10] = {{10, 12, 15, 18, 21, 24, 27, 30, 35, 40}, {5, 6, 7, 8, 9, 10, 11, 12, 13, 14},
                                         {5, 6, 8, 10, 12, 14, 16, 18, 19, 20}, {5, 6, 8, 10, 12, 14, 16, 18, 19, 20}};
-const uint16_t tm_mask_cost[16] = {0, 200, 500, 1000, 1000, 1000, 2000, 3000, 4000, 5000, 5000, 5000, 5000, 5000,
-                                   5000, 5000};
-const uint8_t tm_mask_level[16] = {0, 2, 2, 3, 4, 5, 6, 6, 8, 9, 10, 12, 14, 16, 18, 20};
-const char *const tm_mask_name[16] = {T("Travelboy"), T("Cyclop"), T("Crow"), T("Dog"), T("Kitty"), T("Pirate"), T("Rabbit"), T("Shapito"),
-                                      T("Skull"), T("Voodoo"), T("Koala"), T("Piggy"), T("Robot"), T("Froggy"), T("Knight"), T("Agent")};
-/* MaskFeatures0..15: (feature, value): 1 more coins, 2..5 more coin addicts, freezes, magnets, boosters, 6 more
- * bonus zones, 7 no snakes, 8 no monkeys */
-const uint8_t tm_mask_feature[16][3][2] = {
+const uint16_t tm_mask_cost[TM_MASKS] = {0, 200, 500, 1000, 1000, 1000, 2000, 3000, 4000, 5000, 5000, 5000, 5000, 5000,
+                                         5000, 5000, 7500, 8000, 8000, 9000, 9000, 10000, 12000, 12000};
+const uint8_t tm_mask_level[TM_MASKS] = {0, 2, 2, 3, 4, 5, 6, 6, 8, 9, 10, 12, 14, 16, 18, 20,
+                                         20, 18, 20, 20, 20, 20, 20, 20};
+const char *const tm_mask_name[TM_MASKS] = {T("Travelboy"), T("Cyclop"), T("Crow"), T("Dog"), T("Kitty"), T("Pirate"), T("Rabbit"), T("Shapito"),
+                                            T("Skull"), T("Voodoo"), T("Koala"), T("Piggy"), T("Robot"), T("Froggy"), T("Knight"), T("Agent"),
+                                            T("Nova"), T("Tiger"), T("Panda"), T("Fox"), T("Owl"), T("Wolf"), T("Dragon"), T("Ghost")};
+
+
+const uint8_t tm_mask_feature[TM_MASKS][3][2] = {
   {{0, 0}}, {{1, 20}}, {{6, 20}}, {{1, 20}, {7, 0}}, {{4, 10}, {1, 20}}, {{1, 20}, {8, 0}}, {{1, 30}, {3, 10}},
   {{6, 10}, {3, 10}, {4, 10}}, {{1, 35}, {3, 15}, {2, 15}}, {{1, 40}, {2, 20}, {3, 20}}, {{6, 35}}, {{1, 50}},
-  {{1, 30}, {2, 20}}, {{5, 40}}, {{1, 20}, {5, 20}}, {{1, 40}, {4, 20}, {3, 20}}};
-/* MissionsInfo0..7 and MissionsRewards */
+  {{1, 30}, {2, 20}}, {{5, 40}}, {{1, 20}, {5, 20}}, {{1, 40}, {4, 20}, {3, 20}},
+  {{1, 60}}, {{1, 40}, {6, 30}}, {{7, 0}, {3, 25}}, {{1, 50}, {6, 25}},
+  {{8, 0}, {4, 25}}, {{1, 65}}, {{1, 50}, {6, 40}, {5, 25}}, {{7, 0}, {8, 0}, {6, 20}}};
+
 const uint16_t tm_mission_goal[8][7] = {{2, 7, 12, 17, 22, 37, 49}, {1, 5, 10, 20, 30, 40, 50},
                                         {500, 1000, 2000, 3000, 5000, 7000, 10000}, {5, 10, 15, 25, 35, 50, 0},
                                         {5, 10, 15, 20, 25, 35, 45}, {2, 3, 5, 10, 15, 0, 0},
                                         {200, 500, 1000, 1500, 2000, 4000, 7000}, {3, 5, 10, 15, 20, 25, 30}};
 const uint8_t tm_mission_levels[8] = {7, 7, 7, 6, 7, 5, 7, 7};
 const uint8_t tm_mission_reward[7] = {25, 50, 50, 75, 75, 100, 100};
-/* mainColors and subColors of the GameController prefab, as RGB565 */
+
 const uint16_t tm_colors[2][13] = {
   {0xD01F, 0x601F, 0xE001, 0x0358, 0xCBA0, 0xD807, 0x5BC0, 0x4A34, 0x8159, 0x7AE5, 0x1412, 0x9185, 0x0505},
   {0xD01A, 0x381F, 0xE120, 0x04DF, 0xB280, 0xB007, 0x52C0, 0x4334, 0x5138, 0x7224, 0x0BB1, 0x7142, 0x050A}};
@@ -51,11 +55,12 @@ void tm_new_progress(tm_progress *p) {
 }
 
 bool tm_progress_ok(const tm_progress *p) {
-  if (p->reached >= 200 || p->mask >= 16 || !(p->masks & 1) || !(p->masks >> p->mask & 1) || p->shields > 10)
+  if (p->reached >= TM_LEVELS || p->mask >= TM_MASKS || !(p->masks & 1) || !(p->masks >> p->mask & 1) ||
+      (p->masks >> TM_MASKS) || p->shields > 10)
     return false;
   for (int i = 0; i < 4; i++)
     if (p->upgrades[i] > 9) return false;
-  for (int i = 0; i < 200; i++)
+  for (int i = 0; i < TM_LEVELS; i++)
     if (p->stars[i] > 4) return false;
   for (int i = 0; i < 3; i++) {
     if (p->mission_type[i] >= 8 || p->mission_index[i] >= tm_mission_levels[p->mission_type[i]]) return false;
@@ -74,7 +79,7 @@ unsigned tm_level(uint32_t xp) {
   return n;
 }
 
-/* ------------------------------------------------------------------ the shop */
+
 bool tm_buy_shield(tm_progress *p) {
   if (p->shields >= 10 || p->coins < 200) return false;
   p->coins -= 200;
@@ -89,22 +94,22 @@ bool tm_buy_upgrade(tm_progress *p, int which) {
   return true;
 }
 
-/* ------------------------------------------------------------------ masks: each needs its level, then its price */
+
 bool tm_mask_open(const tm_progress *p, int m) { return tm_level(p->xp) >= tm_mask_level[m]; }
 
 bool tm_buy_mask(tm_progress *p, int m) {
-  if (m < 0 || m >= 16) return false;
+  if (m < 0 || m >= TM_MASKS) return false;
   if (!(p->masks >> m & 1)) {
     if (!tm_mask_open(p, m) || p->coins < tm_mask_cost[m]) return false;
     p->coins -= tm_mask_cost[m];
-    p->masks |= (uint16_t)(1 << m);
+    p->masks |= 1u << m;
   }
   p->mask = (uint8_t)m;
   return true;
 }
 
-/* ------------------------------------------------------------------ missions */
-/* the kind by type: complete stage N and stage N without a revive are exact, points in one run at least */
+
+
 int tm_mission_kind(int type) { return type == 0 || type == 4 ? 2 : type == 6 ? 1 : 0; }
 
 uint32_t tm_mission_goal_of(const tm_progress *p, int slot) {
@@ -121,7 +126,7 @@ uint32_t tm_mission_shown(const tm_progress *p, int slot) {
   return v > goal ? goal : v;
 }
 
-/* IncrementMissionProgress */
+
 void tm_mission_add(tm_progress *p, int type, uint32_t amount) {
   for (int i = 0; i < 3; i++) {
     if (p->mission_type[i] != type) continue;
@@ -133,7 +138,7 @@ void tm_mission_add(tm_progress *p, int type, uint32_t amount) {
   }
 }
 
-/* ResetOneRunMissionsProgress */
+
 void tm_mission_new_run(tm_progress *p) {
   for (int i = 0; i < 3; i++) {
     int kind = tm_mission_kind(p->mission_type[i]);
@@ -143,8 +148,8 @@ void tm_mission_new_run(tm_progress *p) {
   }
 }
 
-/* the reward, and the slot refilled: the lowest level not done among the types not shown (one at random), or when
- * every mission is done, a repeatable type (MissionsToRepeat) at its last level */
+
+
 bool tm_claim_mission(tm_progress *p, int slot, uint32_t *rng) {
   if (slot < 0 || slot > 2 || !tm_mission_ready(p, slot)) return false;
   int t = p->mission_type[slot], k = p->mission_index[slot];
@@ -172,14 +177,14 @@ bool tm_claim_mission(tm_progress *p, int slot, uint32_t *rng) {
   return true;
 }
 
-/* ------------------------------------------------------------------ the chest's wheel */
+
 bool tm_chest_free(const tm_progress *p) { return p->chest_free || p->chest_wait == 0; }
 
-/* RouletteContent: (kind, value): 0 coins x 25, 1 a box, 3 a shield */
+
 static const uint8_t wheel_content[8][2] = {{0, 1}, {0, 8}, {0, 1}, {1, 1}, {0, 1}, {0, 10}, {0, 1}, {3, 1}};
 
-/* SpinWheel: 13 degrees a step; it starts slowing after 1.48 s and a bit (RouletteWinChances: the first spin lands
- * a big prize, the second one half the time) */
+
+
 bool tm_wheel_start(tm_progress *p, tm_wheel *w, uint32_t *rng) {
   if (tm_chest_free(p)) {
     p->chest_free = 0;
@@ -202,17 +207,17 @@ bool tm_wheel_start(tm_progress *p, tm_wheel *w, uint32_t *rng) {
   return true;
 }
 
-/* the prize (ProcessPrize); a box holds a mask not yet had (2 in 10), coins (5) or a shield (3) */
+
 static void prize(tm_progress *p, tm_wheel *w, uint32_t *rng) {
   int kind = wheel_content[w->sector][0], v = wheel_content[w->sector][1];
   if (kind == 1) {
-    int locked[16], n = 0;
-    for (int m = 1; m < 16; m++)
+    int locked[TM_MASKS], n = 0;
+    for (int m = 1; m < TM_MASKS; m++)
       if (!(p->masks >> m & 1)) locked[n++] = m;
     int chance_mask = n ? 2 : 0, r = range(rng, 0, chance_mask + 5 + 3);
     if (r < chance_mask) {
       int m = locked[range(rng, 0, n)];
-      p->masks |= (uint16_t)(1 << m);
+      p->masks |= 1u << m;
       p->mask = (uint8_t)m;
       w->kind = 1, w->amount = m;
       return;
@@ -225,15 +230,15 @@ static void prize(tm_progress *p, tm_wheel *w, uint32_t *rng) {
   if (kind == 3) {
     w->amount = 1;
     if (p->shields < 10) p->shields++;
-    else p->coins += 200;   /* (a full inventory: its price instead) */
+    else p->coins += 200;
   } else {
     w->amount = 25 * v;
     p->coins += (uint32_t)w->amount;
   }
 }
 
-/* FixedUpdate and Update: the turn, the pegs every 45 degrees (a wheel stopping on one rolls back), the slowing
- * (x 0.98 a 60th of a second), and the sector under the pointer */
+
+
 void tm_wheel_step(tm_progress *p, tm_wheel *w, uint32_t *rng) {
   if (!w->spinning) return;
   w->angle -= (int32_t)((int64_t)w->speed * 1024 >> 16);
@@ -248,13 +253,13 @@ void tm_wheel_step(tm_progress *p, tm_wheel *w, uint32_t *rng) {
   } else {
     w->peg = 0;
   }
-  if (iabs32(w->speed) < 6554) {   /* 0.1 degree */
+  if (iabs32(w->speed) < 6554) {
     if (w->peg) {
       w->peg = 0;
-      w->speed = -(int32_t)(9830 + (int64_t)9830 * w->peg_angle / (40 * 1024));   /* -0.15 (1 + g / 40) */
+      w->speed = -(int32_t)(9830 + (int64_t)9830 * w->peg_angle / (40 * 1024));
     } else {
       w->spinning = false;
-      int32_t z = w->angle < 0 ? w->angle + 360 * 1024 : w->angle;   /* the wheel's z angle, 0..360 */
+      int32_t z = w->angle < 0 ? w->angle + 360 * 1024 : w->angle;
       int32_t d = 360 * 1024 - z + 1024;
       if (d < 359 * 1024) d += 1024;
       int s = (d >> 10) / 45;

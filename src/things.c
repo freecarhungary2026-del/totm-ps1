@@ -1,5 +1,5 @@
-/* What moves besides the player, with the original's numbers (its controllers' prefab values and constructors):
- * bats, bullets, monkeys and their rocks, trap spikes, platforms, rotors, snakes, light balls, timer walls. */
+
+
 #include "inner.h"
 
 #define FROZEN(g) ((g)->pw_time[PW_FREEZE] > 0)
@@ -25,15 +25,15 @@ void tm_fx(tm_game *g, uint8_t kind, int32_t x, int32_t y, int dx, int dy) {
   best->type = kind, best->x = x, best->y = y, best->dx = (int8_t)dx, best->dy = (int8_t)dy;
 }
 
-/* what stops bats, bullets and platforms: walls (and ice, cannons, fish, rotors: the walls' layer) and active
- * timer walls */
+
+
 static bool blocks_things(const tm_game *g, int x, int y) {
   uint8_t t = tm_tile(g, x, y);
   return tm_wallish(t) || t == T_ICE || tm_is_cannon(t) || t == T_FISH || t == T_ROTOR_CW || t == T_ROTOR_CCW ||
          (t == T_TIMER_WALL && tm_timer_wall_on(g, x, y));
 }
 
-/* the first blocking cell met by something at (x, y) moving (dx, dy) by step; its distance, or -1 */
+
 static int32_t ray(const tm_game *g, int32_t x, int32_t y, int dx, int dy, int32_t step, int *hx, int *hy) {
   int32_t pos = dx ? x : y, lat = dx ? y : x;
   int32_t le = pos + (dx + dy) * HALF;
@@ -53,8 +53,8 @@ static int32_t ray(const tm_game *g, int32_t x, int32_t y, int dx, int dy, int32
   return -1;
 }
 
-/* ------------------------------------------------------------------ bats (BatController: 0.56 units a second,
- * a 0.5 s rest at each wall) */
+
+
 static void bat_step(tm_game *g, tm_actor *a) {
   a->frozen = FROZEN(g);
   if (a->frozen) return;
@@ -63,7 +63,7 @@ static void bat_step(tm_game *g, tm_actor *a) {
     a->wait--;
     return;
   }
-  a->v += 81556;                       /* 318.58 units a step, x 256 */
+  a->v += 81556;
   int32_t step = a->v >> 8;
   a->v &= 255;
   int hx, hy;
@@ -71,12 +71,13 @@ static void bat_step(tm_game *g, tm_actor *a) {
     a->x = (hx - a->dx) * TT, a->y = (hy - a->dy) * TT;
     a->dx = (int8_t)-a->dx, a->dy = (int8_t)-a->dy;
     a->wait = 30;
+    g->ev_sfx |= EV_SFX_BAT;
   } else {
     a->x += a->dx * step, a->y += a->dy * step;
   }
 }
 
-/* bullets (BulletController: 2.22 units a second; gone at a wall, or when frozen) */
+
 static void bullet_step(tm_game *g, tm_actor *a) {
   if (FROZEN(g)) {
     tm_fx(g, FX_BANG, a->x, a->y, a->dx, a->dy);
@@ -84,7 +85,7 @@ static void bullet_step(tm_game *g, tm_actor *a) {
     return;
   }
   if (!a->timer) {
-    a->timer = 1;                      /* its first step is skipped */
+    a->timer = 1;
     return;
   }
   int32_t step = 1263;
@@ -98,26 +99,26 @@ static void bullet_step(tm_game *g, tm_actor *a) {
   }
 }
 
-/* rocks (RockController: from 0.36 units a second, +3 a second each second, through everything) */
+
 static void rock_step(tm_game *g, tm_actor *a) {
   if (FROZEN(g)) {
     a->type = A_NONE;
     return;
   }
-  a->v += 3277;                        /* the speed in units a second x 65536: + 3 units a second each second */
-  int32_t dy = (int32_t)((int64_t)a->v * TT / 471859);   /* to our units a step: / (0.12 x 65536 x 60) */
+  a->v += 3277;
+  int32_t dy = (int32_t)((int64_t)a->v * TT / 471859);
   a->y -= dy;
   if (g->y - a->y > UNITS(6.0f)) a->type = A_NONE;
 }
 
-/* monkeys (MonkeyController): hanging from the view's top; aux is their height above the view's centre (units),
- * state 0 waiting, 1 coming down, 3 swaying, 4 thrown, 2 going back up */
+
+
 static void monkey_step(tm_game *g, tm_actor *a) {
   const int32_t top = UNITS(1.6f), low = UNITS(0.75f), speed = UNITS(1.0f) / 60;
   if (++a->timer >= 6) a->timer = 0, a->frame = (uint8_t)((a->frame + 1) % 8);
   switch (a->state) {
     case 0:
-      if (--a->wait <= 0) a->state = 1;
+      if (--a->wait <= 0) a->state = 1, g->ev_sfx |= EV_SFX_MONKEY_IN;
       break;
     case 1:
       a->aux -= speed;
@@ -125,17 +126,18 @@ static void monkey_step(tm_game *g, tm_actor *a) {
       break;
     case 3:
     case 4: {
-      /* the sway: aTime += dt * dir, bounced at 0.15; its height 0.75 + aTime * 0.2 */
-      a->v += a->dy * 1092;            /* aTime x 65536: dt = 1/60 */
+
+      a->v += a->dy * 1092;
       if (iabs(a->v) > 9830) a->v = a->dy * 6554, a->dy = (int8_t)-a->dy;
       a->aux = low + (int32_t)((int64_t)a->v * UNITS(0.2f) / 65536);
       if (--a->wait <= 0) {
         if (a->state == 3) {
           a->state = 4, a->wait = 60;
           tm_actor *r = tm_spawn(g, A_ROCK, a->x, g->cam_y + a->aux - UNITS(0.05f), 0, -1);
-          if (r) r->v = 23593;              /* 0.36 units a second, x 65536 */
+          if (r) r->v = 23593, g->ev_sfx |= EV_SFX_MONKEY_ROCK;
         } else {
           a->state = 2;
+          g->ev_sfx |= EV_SFX_MONKEY_OUT;
         }
       }
       break;
@@ -148,10 +150,10 @@ static void monkey_step(tm_game *g, tm_actor *a) {
   a->y = g->cam_y + a->aux;
 }
 
-/* the monkeys' enter delays (GameController's table, by group variant and place) */
+
 static const uint8_t monkey_delay[5][3] = {{0, 0, 0}, {0, 30, 0}, {30, 0, 30}, {0, 30, 60}, {60, 30, 0}};
 
-/* AddMonkeys: count (0: the zone's random count) round x */
+
 void tm_add_monkeys(tm_game *g, int count, int32_t x) {
   static const uint8_t maxc[4] = {1, 1, 2, 3};
   if (!count) count = 1 + tm_range(g, 0, maxc[g->zone > 3 ? 3 : g->zone] - 1 + 1);
@@ -164,6 +166,7 @@ void tm_add_monkeys(tm_game *g, int count, int32_t x) {
     a->aux = UNITS(1.6f);
     a->wait = monkey_delay[m][h < 3 ? h : 2];
     a->state = a->wait ? 0 : 1;
+    if (!a->wait) g->ev_sfx |= EV_SFX_MONKEY_IN;
   }
 }
 
@@ -171,12 +174,14 @@ void tm_remove_monkeys(tm_game *g) {
   for (int i = 0; i < TM_ACTORS; i++) {
     tm_actor *a = &g->a[i];
     if (a->type != A_MONKEY) continue;
-    if (a->aux < UNITS(1.6f) && a->state) a->state = 2;   /* CancelAttack */
-    else a->type = A_NONE;
+    if (a->aux < UNITS(1.6f) && a->state) {
+      if (a->state != 2) g->ev_sfx |= EV_SFX_MONKEY_OUT;
+      a->state = 2;
+    } else a->type = A_NONE;
   }
 }
 
-/* trap spikes (SpikesMController): frames 0.5, 0.06, 1.0 s, deadly from the second; then 0.03 s and gone */
+
 static void spikesm_step(tm_game *g, tm_actor *a) {
   a->frozen = FROZEN(g);
   if (a->frozen) return;
@@ -205,8 +210,8 @@ void tm_arm_trap(tm_game *g, int x, int y, int dx, int dy) {
   if (a) a->wait = 30, a->frame = 0;
 }
 
-/* ------------------------------------------------------------------ platforms (PlatformController: 3.33 units
- * a second, a 0.5 s rest at each wall, then back; a standing player in the way is picked up) */
+
+
 bool tm_platform_at(const tm_game *g, int32_t x, int32_t y, int *which) {
   for (int p = 0; p < TM_PLATFORMS; p++) {
     const tm_platform *pl = &g->plat[p];
@@ -227,7 +232,10 @@ static void platform_step(tm_game *g, int p) {
     pl->frame = (uint8_t)((pl->frame + ((pl->dx > 0 || pl->dy > 0) ? 1 : 2)) % 3);
   }
   if (pl->wait > 0) {
-    if (--pl->wait == 0) pl->dx = (int8_t)-pl->dx, pl->dy = (int8_t)-pl->dy;
+    if (--pl->wait == 0) {
+      pl->dx = (int8_t)-pl->dx, pl->dy = (int8_t)-pl->dy;
+      g->ev_sfx |= EV_SFX_PLATFORM;
+    }
     return;
   }
   int32_t step = 1894;
@@ -244,7 +252,7 @@ static void platform_step(tm_game *g, int p) {
     int32_t d = ray(g, g->x, g->y, pl->dx, pl->dy, step, &x, &y);
     if (d >= 0 && (best < 0 || d < best)) {
       best = d;
-      /* stop so that the player rests against the wall */
+
       int32_t nx = (x - pl->dx) * TT, ny = (y - pl->dy) * TT;
       int32_t mx = pl->dx ? nx - g->x : 0, my = pl->dy ? ny - g->y : 0;
       pl->x += mx, pl->y += my, g->x += mx, g->y += my;
@@ -252,7 +260,7 @@ static void platform_step(tm_game *g, int p) {
       return;
     }
   } else if (g->alive && tm_standing(g) && !g->ride) {
-    /* the player stands in the way: picked up (StopByPlatformBrick with the platform's direction) */
+
     for (int i = 0; i < pl->count; i++) {
       int32_t bx = pl->x + pl->bx[i] * TT, by = pl->y + pl->by[i] * TT;
       int32_t dpos = pl->dx ? (g->x - bx) * pl->dx : (g->y - by) * pl->dy;
@@ -268,7 +276,7 @@ static void platform_step(tm_game *g, int p) {
     }
   }
   if (best >= 0) {
-    /* StopWithPosition: the brick beside the wall */
+
     int32_t bx = pl->x + pl->bx[hb] * TT, by = pl->y + pl->by[hb] * TT;
     int32_t mx = pl->dx ? (hx - pl->dx) * TT - bx : 0, my = pl->dy ? (hy - pl->dy) * TT - by : 0;
     pl->x += mx, pl->y += my;
@@ -280,8 +288,8 @@ static void platform_step(tm_game *g, int p) {
   }
 }
 
-/* ------------------------------------------------------------------ rotors (RotorController: a quarter turn in
- * 0.12 s every 2.1 s; a player standing on its walls turns with it) */
+
+
 static uint8_t turn_tile(uint8_t t, bool cw) {
   static const uint8_t tramp_cw[4][2] = {{T_TRAMP_UR, T_TRAMP_DR}, {T_TRAMP_DR, T_TRAMP_DL}, {T_TRAMP_DL, T_TRAMP_UL},
                                          {T_TRAMP_UL, T_TRAMP_UR}};
@@ -333,7 +341,7 @@ static void rotor_step(tm_game *g, int r) {
     int32_t x = g->x - cx, y = g->y - cy;
     g->x = cx + (cw ? y : -y), g->y = cy + (cw ? -x : x);
     g->face = (uint8_t)((g->face + (cw ? 3 : 1)) & 3);
-    /* spikes turned onto the player */
+
     for (int i = 0; i < ro->count; i++)
       if (ro->tile[i] == T_SPIKES && iabs(cx + ro->px[i] * TT - g->x) < TT && iabs(cy + ro->py[i] * TT - g->y) < TT) {
         tm_hurt(g, cx + ro->px[i] * TT, cy + ro->py[i] * TT);
@@ -342,13 +350,14 @@ static void rotor_step(tm_game *g, int r) {
   }
 }
 
-/* ------------------------------------------------------------------ snakes (SnakeController: a 23-tile body at
- * 1.67 units a second along its line after a 1 s warning) */
+
+
 static void snake_line_start(tm_snake *s) {
   const tm_snake_line *l = &s->l[s->line];
   s->q = 0;
-  s->delay = 60;
+  s->delay = -1;
   s->end = (23 + l->n) * TT;
+  s->snd = 1;
 }
 
 void tm_add_snake_lines(tm_game *g, const tm_snake_line *lines, int n) {
@@ -379,62 +388,77 @@ static void snake_step(tm_game *g, tm_snake *s) {
   }
   s->frozen = FROZEN(g);
   if (s->frozen) return;
-  if (++s->frame_timer >= 6) s->frame_timer = 0, s->frame = (uint8_t)((s->frame + 1) % 3);
-  if (s->delay > 0) {
-    s->delay--;
+  if (s->delay < 0) {
+    int32_t dist = l->dy ? iabs(g->x - l->x * TT) : iabs(g->y - l->y * TT);
+    if (dist > 4 * TT) return;
+    s->delay = 60;
+    g->ev_sfx |= EV_SFX_SNAKE_PRESTART;
     return;
   }
-  s->q += 950;                         /* 1.67 units a second */
+  if (++s->frame_timer >= 6) s->frame_timer = 0, s->frame = (uint8_t)((s->frame + 1) % 3);
+  if (s->delay > 0) {
+    if (--s->delay == 0) g->ev_sfx |= EV_SFX_SNAKE_START;
+    return;
+  }
+  s->q += 950;
+  if (--s->snd <= 0) s->snd = 60, g->ev_sfx |= EV_SFX_SNAKE_MOVE;
   if (s->q > s->end) {
     if (++s->line < s->lines) snake_line_start(s);
     else s->active = 0;
   }
 }
 
-/* UpdateSnake: lines across the lane, 6..8 tiles above where the snake sections began, then 1..3 tiles apart */
+
 void tm_snake_lines_here(tm_game *g) {
   if (!g->snake_mode || g->zone_changed || g->y < g->snake_y) return;
   for (int i = 0; i < TM_SNAKES; i++)
     if (g->snake[i].active) return;
   static const uint8_t cycles_max[4] = {1, 1, 2, 3};
   int z = g->zone > 3 ? 3 : g->zone;
-  int dir = tm_value16(g) <= 32768 ? 1 : -1;
   int y = tm_cell(g->snake_y) + tm_range(g, 6, 9);
   int t = tm_range(g, 1, cycles_max[z] + 1), off = tm_range(g, 1, 4);
   tm_snake_line lines[TM_SNAKE_LINES];
   int n = 0;
   for (int h = 0; h < t && n < TM_SNAKE_LINES; h++) {
-    /* RaycastAll along the row from outside the lane: the first wall followed by open cells starts the line */
-    tm_snake_line l;
-    memset(&l, 0, sizeof l);
-    l.dx = (int8_t)dir, l.dy = 0, l.y = y;
-    int x0 = dir > 0 ? g->lane_x : g->lane_x + TM_LANE - 1;
-    bool started = false;
-    for (int k = 0; k < TM_LANE; k++) {
-      int x = x0 + dir * k;
-      bool wall = tm_wallish(tm_tile(g, x, y));
-      if (!started) {
-        if (wall && !tm_wallish(tm_tile(g, x + dir, y))) started = true, l.x = x;
-        continue;
+    struct { int x, d, n; } cand[TM_LANE * 2];
+    int nc = 0;
+    for (int d = -1; d <= 1; d += 2)
+      for (int x = g->lane_x; x < g->lane_x + TM_LANE; x++) {
+        if (!tm_wallish(tm_tile(g, x, y))) continue;
+        int ox = x + d;
+        if (ox < g->lane_x || ox >= g->lane_x + TM_LANE || tm_wallish(tm_tile(g, ox, y))) continue;
+        int len = 0;
+        while (len < TM_SNAKE_LEN) {
+          int cx = x + d * (len + 1);
+          if (cx < g->lane_x || cx >= g->lane_x + TM_LANE || tm_wallish(tm_tile(g, cx, y))) break;
+          len++;
+        }
+        if (len >= 3) cand[nc].x = x, cand[nc].d = d, cand[nc].n = len, nc++;
       }
-      if (l.n < TM_SNAKE_LEN) l.open[l.n++] = !wall;
+    if (nc) {
+      int pick = tm_range(g, 0, nc);
+      tm_snake_line l;
+      memset(&l, 0, sizeof l);
+      l.x = cand[pick].x, l.y = y, l.dx = (int8_t)cand[pick].d;
+      for (int k = 0; k < cand[pick].n; k++) l.open[k] = 1;
+      l.n = (uint8_t)cand[pick].n;
+      lines[n++] = l;
     }
-    while (l.n && !l.open[l.n - 1]) l.n--;
-    if (started && l.n) lines[n++] = l;
     y += off;
-    dir = -dir;
   }
-  if (n) tm_add_snake_lines(g, lines, n);
   g->snake_y += (y - tm_cell(g->snake_y)) * TT + 10 * TT;
-  if (g->snakes_left) g->snakes_left--;
-  if (!g->snakes_left) {
-    g->snake_mode = 0;
-    g->cd_snakes = tm_vary(g, SEC(z >= 1 ? 30 : 0), SEC(z >= 1 ? 10 : 0));
+  if (n) {
+    tm_add_snake_lines(g, lines, n);
+    if (g->snakes_left) g->snakes_left--;
+    if (!g->snakes_left) {
+      g->snake_mode = 0;
+      g->cd_snakes = tm_vary(g, SEC(z >= 1 ? 30 : 0), SEC(z >= 1 ? 10 : 0));
+    }
   }
 }
 
-/* ------------------------------------------------------------------ light balls (LightBallController: 0.3 s after
- * its trigger it follows the player's landings, from 0.5 to 1 unit a second) */
+
+
 void tm_wake_ball(tm_game *g, int x, int y) {
   for (int i = 0; i < TM_BALLS; i++) {
     tm_ball *b = &g->ball[i];
@@ -459,10 +483,10 @@ void tm_ball_checkpoint(tm_game *g) {
 static void ball_step(tm_game *g, tm_ball *b) {
   if (!b->awake) return;
   if (b->wait > 0) {
-    if (--b->wait == 0) b->speed = 284;    /* half its speed */
+    if (--b->wait == 0) b->speed = 284;
     return;
   }
-  if (b->speed < 569) b->speed += 10;      /* +1 unit a second, each second */
+  if (b->speed < 569) b->speed += 10;
   if (b->speed > 569) b->speed = 569;
   if (b->next >= b->n) return;
   int32_t tx = b->path[b->next].x, ty = b->path[b->next].y;
@@ -471,7 +495,7 @@ static void ball_step(tm_game *g, tm_ball *b) {
     b->next++;
     return;
   }
-  /* toward the next landing, a step at a time; corners are reached exactly */
+
   int32_t ax = iabs(dx), ay = iabs(dy), len = ax > ay ? ax + ay / 2 : ay + ax / 2;
   if (len <= b->speed) {
     b->x = tx, b->y = ty, b->next++;
@@ -487,7 +511,7 @@ static void ball_step(tm_game *g, tm_ball *b) {
   }
 }
 
-/* ------------------------------------------------------------------ timer walls (TimerWallController: 2 s) */
+
 void tm_activate_timer_wall(tm_game *g, int x, int y) {
   tm_timer_wall *free_one = NULL;
   for (int i = 0; i < TM_TIMER_WALLS; i++) {
@@ -501,7 +525,7 @@ void tm_activate_timer_wall(tm_game *g, int x, int y) {
   if (free_one) free_one->x = x, free_one->y = y, free_one->left = 120;
 }
 
-/* ------------------------------------------------------------------ all of them, a step */
+
 void tm_things_step(tm_game *g) {
   for (int i = 0; i < TM_ACTORS; i++) {
     tm_actor *a = &g->a[i];
@@ -513,7 +537,7 @@ void tm_things_step(tm_game *g) {
       case A_SPIKESM: spikesm_step(g, a); break;
       default: break;
     }
-    /* things far below the player go (GameSuperObject.FixedUpdate: 6 units) */
+
     if (a->type && a->type != A_MONKEY && g->y - a->y > UNITS(6.0f)) a->type = A_NONE;
     if (a->type && g->mode == MODE_ARCADE && tm_cell(a->y) < g->ring_top - TM_H) a->type = A_NONE;
   }
@@ -536,7 +560,7 @@ void tm_things_step(tm_game *g) {
     }
   for (int i = 0; i < TM_TIMER_WALLS; i++) {
     tm_timer_wall *w = &g->tw[i];
-    /* it stays closed while the player stands against it */
+
     if (w->left > 0 && --w->left == 0 && g->rest_on && g->rest_x == w->x && g->rest_y == w->y && tm_standing(g))
       w->left = 1;
   }
@@ -544,14 +568,14 @@ void tm_things_step(tm_game *g) {
     if (g->fx[i].type && ++g->fx[i].timer > 60) g->fx[i].type = 0;
 }
 
-/* ------------------------------------------------------------------ hazards against the player */
+
 static bool box(const tm_game *g, int32_t x, int32_t y, int32_t r) { return iabs(g->x - x) < r && iabs(g->y - y) < r; }
 static bool circle(const tm_game *g, int32_t x, int32_t y, int32_t r) {
   int64_t dx = g->x - x, dy = g->y - y;
   return dx * dx + dy * dy < (int64_t)r * r;
 }
 
-/* the hit with the shield's rule of each kind: 0 bounce back (DamageByObject), 1 the shield goes with the thing */
+
 static void hit(tm_game *g, int32_t x, int32_t y, int rule, bool *gone) {
   if (g->pw_time[PW_SHIELD] > 0 && rule == 1) {
     tm_activate_powerup(g, PW_SHIELD, false, 0);
@@ -613,10 +637,10 @@ void tm_things_touch(tm_game *g) {
       a->type = A_NONE;
     }
   }
-  /* snakes: every open cell their body covers */
+
   for (int s = 0; s < TM_SNAKES && g->alive; s++) {
     tm_snake *sn = &g->snake[s];
-    if (!sn->active || sn->delay > 0) continue;
+    if (!sn->active || sn->delay != 0) continue;
     const tm_snake_line *l = &sn->l[sn->line];
     for (int i = 0; i < l->n; i++) {
       if (!l->open[i]) continue;
@@ -631,7 +655,7 @@ void tm_things_touch(tm_game *g) {
       break;
     }
   }
-  /* light balls */
+
   for (int b = 0; b < TM_BALLS && g->alive; b++) {
     tm_ball *bl = &g->ball[b];
     if (!bl->active || !bl->awake || !circle(g, bl->x, bl->y, 2901)) continue;
@@ -642,7 +666,7 @@ void tm_things_touch(tm_game *g) {
       tm_hurt(g, bl->x, bl->y);
     }
   }
-  /* teeth and the fishes' spikes (tiles) */
+
   int cx = tm_cell(g->x), cy = tm_cell(g->y);
   bool spikes_out = g->fish_puff > 0 && g->fish_frame >= 2;
   for (int j = cy - 2; j <= cy + 2 && g->alive; j++)

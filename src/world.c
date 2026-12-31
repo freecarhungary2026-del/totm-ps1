@@ -1,7 +1,7 @@
-/* The world: the original's tiles in a grid. A stage is its map (bottom row first, like the original's cache);
- * the arcade is a ring of TM_H rows of TM_W columns: two 13-wide lanes with 19 columns of void between them, the
- * x wrapping round, so a bonus zone's hall leads from one lane to the other the way the original's goes 127 tiles
- * sideways. Sections are chosen and filled as the original's GameController.GetNextSectionIndex and LevelLoader. */
+
+
+
+
 #include "inner.h"
 #include "data.h"
 #include "np_lz.h"
@@ -52,14 +52,14 @@ bool tm_wallish(uint8_t t) {
 bool tm_is_cannon(uint8_t t) { return t == T_CANNON_L || t == T_CANNON_R || t == T_CANNON_U || t == T_CANNON_D; }
 bool tm_is_portal(uint8_t t) { return (t >= 49 && t <= 55) || (t >= 61 && t <= 67); }
 bool tm_is_tramplin(uint8_t t) { return t == T_TRAMP_DR || t == T_TRAMP_DL || t == T_TRAMP_UR || t == T_TRAMP_UL; }
-/* what turns with a rotor (LevelLoader.AddRotors keeps these in its copy): walls, spikes, trap spikes, portals 1..6,
- * tramplins, and the left, right and up cannons */
+
+
 bool tm_is_rotor_part(uint8_t t) {
   return t == T_WALL || t == T_SPIKES || t == T_MSPIKES || (t >= 49 && t <= 54) || (t >= 61 && t <= 66) ||
          tm_is_tramplin(t) || t == T_CANNON_L || t == T_CANNON_R || t == T_CANNON_U;
 }
 
-/* what stops a dash (the raycast's layers: walls, ice, cannons, fish, rotors, active timer walls) */
+
 bool tm_solid(const tm_game *g, int x, int y) {
   uint8_t t = tm_tile(g, x, y);
   return tm_wallish(t) || t == T_ICE || tm_is_cannon(t) || t == T_FISH || t == T_ROTOR_CW || t == T_ROTOR_CCW ||
@@ -74,20 +74,20 @@ bool tm_timer_wall_on(const tm_game *g, int x, int y) {
 
 int tm_lane_centre(const tm_game *g) { return (g->lane_x + 6) * TT; }
 
-/* ------------------------------------------------------------------ making things from tiles (LevelLoader) */
-/* a section (or a stage) being filled: its cells, with its place in the world */
+
+
 typedef struct {
-  uint8_t *t;                          /* w x h cells, bottom row first */
+  uint8_t *t;
   int w, h, x0, y0;
-  uint8_t style, rules;                /* rules: the look bits for walls (seams) */
+  uint8_t style, rules;
   bool bonus, arcade;
 } sect;
 
 static uint8_t at(const sect *s, int x, int y) { return (x < 0 || y < 0 || x >= s->w || y >= s->h) ? 0 : s->t[y * s->w + x]; }
 
-static uint8_t seen[TM_CELLS];         /* the floods' marks (static: the stack stays small) */
+static uint8_t seen[TM_CELLS];
 
-/* the rotors and what they hold (AddRotors, CountRotorParts): joined to the rotor orthogonally */
+
 static void make_rotors(tm_game *g, sect *s) {
   for (int y = 0; y < s->h; y++)
     for (int x = 0; x < s->w; x++) {
@@ -99,7 +99,7 @@ static void make_rotors(tm_game *g, sect *s) {
       if (!r) continue;
       memset(r, 0, sizeof *r);
       r->active = 1, r->ccw = t == T_ROTOR_CCW, r->x = s->x0 + x, r->y = s->y0 + y;
-      /* flood: a queue of cells (offsets), only rotor parts */
+
       memset(seen, 0, (size_t)(s->w * s->h));
       seen[y * s->w + x] = 1;
       int qx[TM_ROTOR_PARTS + 4], qy[TM_ROTOR_PARTS + 4], head = 0, tail = 0;
@@ -123,8 +123,8 @@ static void make_rotors(tm_game *g, sect *s) {
     }
 }
 
-/* platforms (AddPlatforms): the box round a joined group of one platform tile; every platform tile in it is a
- * brick; it moves the first tile's way */
+
+
 static void make_platforms(tm_game *g, sect *s) {
   for (int y = 0; y < s->h; y++)
     for (int x = 0; x < s->w; x++) {
@@ -165,7 +165,7 @@ static void make_platforms(tm_game *g, sect *s) {
     }
 }
 
-/* light balls and their triggers (AddLightBalls): ball n and trigger n of the same section */
+
 static void make_balls(tm_game *g, sect *s) {
   int bx[6], by[6], tx[6], ty[6];
   for (int i = 0; i < 6; i++) bx[i] = tx[i] = -1;
@@ -194,7 +194,7 @@ static void make_balls(tm_game *g, sect *s) {
   }
 }
 
-/* things that move: bats */
+
 static void make_actors(tm_game *g, sect *s) {
   for (int y = 0; y < s->h; y++)
     for (int x = 0; x < s->w; x++) {
@@ -206,23 +206,23 @@ static void make_actors(tm_game *g, sect *s) {
     }
 }
 
-/* the bonus door's hall (AddBonusHall): walls above and below its row, through the void to the other lane */
+
 static void make_hall(tm_game *g, int x, int y, int dir, uint8_t style) {
   for (int b = 1; b <= TM_GAP + 1; b++) {
     int cx = x + b * dir;
     if (lane_of(cx) >= 0 && b > 1) break;
     int o = tm_index(g, cx, y);
-    if (o >= 0 && lane_of(cx) < 0) g->look[o] = 128;   /* the hall itself: open (the void elsewhere is drawn as wall) */
+    if (o >= 0 && lane_of(cx) < 0) g->look[o] = 128;
     for (int k = -1; k <= 1; k += 2) {
       int i = tm_index(g, cx, y + k);
       if (i < 0) continue;
       g->tile[i] = T_WALL;
-      g->look[i] = (uint8_t)(style | 8 | 16);   /* replicate rule: the corridor's edges only */
+      g->look[i] = (uint8_t)(style | 8 | 16);
     }
   }
 }
 
-/* the cells into the world, with things made */
+
 static void place(tm_game *g, sect *s) {
   make_rotors(g, s);
   make_platforms(g, s);
@@ -239,7 +239,7 @@ static void place(tm_game *g, sect *s) {
         if (y == s->h - 1) lk |= 16;
         if (!s->bonus) lk |= 64;
       }
-      if ((t == T_ICE || t == T_CLOSE) && tm_value16(g) < g->coin_chance) lk |= 32;   /* the ice's coin roll */
+      if ((t == T_ICE || t == T_CLOSE) && tm_value16(g) < g->coin_chance) lk |= 32;
       g->tile[i] = t;
       g->look[i] = lk;
       if (t == T_COIN || t == T_DOT) g->dots_all++;
@@ -250,9 +250,9 @@ static void place(tm_game *g, sect *s) {
       if (s->t[y * s->w + x] == T_DOOR) make_hall(g, s->x0 + x, s->y0 + y, x == 0 ? -1 : 1, s->style);
 }
 
-/* ------------------------------------------------------------------ stages */
-/* ProcessMonkeysAndSnakes: monkey triggers keep a coin and wake 1..3 monkeys; snake n's enter and exit become walls
- * and its trigger (a coin) sends it out of the enter wall toward the exit */
+
+
+
 static void stage_triggers(tm_game *g, sect *s) {
   for (int y = 0; y < s->h; y++)
     for (int x = 0; x < s->w; x++) {
@@ -291,18 +291,23 @@ static void stage_triggers(tm_game *g, sect *s) {
     if (!l.n) continue;
     tm_actor *a = tm_spawn(g, A_STRIGGER, tx * TT, ty * TT, 0, 0);
     if (!a) continue;
-    g->sline[k] = l;                   /* the line waits for its trigger */
+    g->sline[k] = l;
     a->aux = k;
   }
 }
 
+enum { SEC_BEGIN, SEC_EASY, SEC_SPIKES, SEC_BATS, SEC_CANNONS, SEC_FISHES, SEC_PLATFORMS, SEC_TRAMPLINS, SEC_HARD,
+       SEC_PORTALS, SEC_BONUS_ENTER, SEC_BONUS_RUN, SEC_SNAKE, SEC_TUTORIAL, SEC_BONUS_PIPES };
+
+static uint8_t mirror(uint8_t t);
+
 void tm_load_stage(tm_game *g, int st) {
-  static uint8_t cells[TM_CELLS];   /* (static: the stack stays small) */
+  static uint8_t cells[TM_CELLS];
   memset(g->tile, 0, sizeof g->tile);
   memset(g->look, 0, sizeof g->look);
   int style;
-  if (st >= 200) {
-    int slot = st - 200;
+  if (st >= TM_CUSTOM_BASE) {
+    int slot = st - TM_CUSTOM_BASE;
     if (slot < 0 || slot >= g->p.custom_count) slot = 0;
     g->w = TM_CUSTOM_W, g->h = TM_CUSTOM_H;
     memcpy(cells, g->p.custom[slot].cells, TM_CUSTOM_CELLS);
@@ -315,7 +320,7 @@ void tm_load_stage(tm_game *g, int st) {
   }
   int n = g->w * g->h;
   sect s = {cells, g->w, g->h, 0, 0, (uint8_t)style, 0, false, false};
-  /* ProcessPointsAndCoins first, then the triggers (whose cells become coins), then the rest */
+
   for (int i = 0; i < n; i++)
     if (cells[i] == T_COIN && tm_value16(g) >= g->coin_chance) cells[i] = T_DOT;
   stage_triggers(g, &s);
@@ -327,16 +332,14 @@ void tm_load_stage(tm_game *g, int st) {
     }
 }
 
-/* ------------------------------------------------------------------ the arcade's sections */
-enum { SEC_BEGIN, SEC_EASY, SEC_SPIKES, SEC_BATS, SEC_CANNONS, SEC_FISHES, SEC_PLATFORMS, SEC_TRAMPLINS, SEC_HARD,
-       SEC_PORTALS, SEC_BONUS_ENTER, SEC_BONUS_RUN, SEC_SNAKE, SEC_TUTORIAL, SEC_BONUS_PIPES };
+
 
 typedef struct { int type, index; bool inverted, no_enemies; } sec_pick;
 
-/* the "stack" pick (f_zqkc): a random one of the first part of the type's list, moved to its end */
+
 static sec_pick stack_pick(tm_game *g, int type, int min, int percent, bool inverted) {
   int n = tm_section_count[type];
-  int hi = n - n * percent / 100;      /* n - (int)(n * fraction) */
+  int hi = n - n * percent / 100;
   int i = tm_range(g, min, hi);
   uint16_t *o = g->order + tm_section_first[type];
   uint16_t id = o[i];
@@ -351,7 +354,7 @@ static sec_pick fixed(int type, int index, bool inverted) {
   return p;
 }
 
-/* GameController.GetNextSectionIndex */
+
 static sec_pick next_section(tm_game *g) {
   if (g->bonus_active) {
     int t = g->bonus == BONUS_RUN ? SEC_BONUS_RUN : SEC_BONUS_PIPES;
@@ -399,7 +402,7 @@ static sec_pick next_section(tm_game *g) {
   return p;
 }
 
-/* the rows from ring_top up to y (excluded) start empty */
+
 static void grow_ring(tm_game *g, int32_t y) {
   while (g->ring_top < y) {
     uint8_t *row = g->tile + (g->ring_top & (TM_H - 1)) * TM_W;
@@ -409,7 +412,7 @@ static void grow_ring(tm_game *g, int32_t y) {
   }
 }
 
-/* InvertSectionLines: mirrored, with the things that face sideways turned round */
+
 static uint8_t mirror(uint8_t t) {
   switch (t) {
     case 68: return 69; case 69: return 68; case 73: return 74; case 74: return 73;
@@ -419,7 +422,7 @@ static uint8_t mirror(uint8_t t) {
   }
 }
 
-/* RemoveEnemies: cannons, spikes, trap spikes and fish become walls; bats go */
+
 static uint8_t tame(uint8_t t) {
   if (t == T_CANNON_L || t == T_CANNON_R || t == T_CANNON_U || t == T_CANNON_D || t == T_SPIKES || t == T_MSPIKES ||
       t == T_FISH)
@@ -428,7 +431,7 @@ static uint8_t tame(uint8_t t) {
   return t;
 }
 
-/* GameController.AddGameSection and LevelLoader.AddTilesRoutine */
+
 static void add_section(tm_game *g, sec_pick pk) {
   int id = g->order[tm_section_first[pk.type] + pk.index];
   const tm_map *m = &tm_sections[id];
@@ -444,7 +447,7 @@ static void add_section(tm_game *g, sec_pick pk) {
     }
   bool bonus = pk.type == SEC_BONUS_RUN || pk.type == SEC_BONUS_PIPES;
   bool pipes_walls = pk.type == SEC_BONUS_PIPES && g->bonus_len - g->bonus_count >= 1;
-  /* ProcessPointsAndCoins */
+
   int32_t k = bonus ? g->bonus_coin_chance : g->coin_chance;
   int16_t spots[16 * 13];
   int ns = 0;
@@ -467,7 +470,7 @@ static void add_section(tm_game *g, sec_pick pk) {
   sect s = {cells, w, h, g->lane_x, g->build_y, (uint8_t)(pipes_walls ? 5 : g->style), 0, bonus, true};
   place(g, &s);
   g->build_y += h;
-  /* the counters */
+
   if (g->bonus_active) {
     g->bonus_count++;
     if (g->bonus_count > g->bonus_len) {
@@ -486,7 +489,7 @@ void tm_build_more(tm_game *g) {
   if (g->build_y * TT - g->y < UNITS(2.4f)) add_section(g, next_section(g));
 }
 
-/* ------------------------------------------------------------------ zones (SetZoneIndex, ChangeZone) */
+
 static const char *const zone_chances[7] = {"100000", "211000", "433000", "111100", "355502", NULL, NULL};
 static const uint8_t zone_chances_big[2][6] = {{10, 23, 23, 24, 0, 20}, {5, 22, 22, 21, 0, 30}};
 
@@ -504,7 +507,7 @@ void tm_set_zone(tm_game *g, int z) {
     g->slot_type[b + 1] = pool[e];
     pool[e] = pool[b];
   }
-  uint8_t on[3] = {1, 1, 1};   /* monkeys, platforms, snakes */
+  uint8_t on[3] = {1, 1, 1};
   if (z <= 1) {
     on[0] = on[1] = on[2] = 0;
     on[tm_range(g, 0, 3)] = 1;
@@ -520,9 +523,9 @@ void tm_set_zone(tm_game *g, int z) {
   if (z + 1 > g->p.max_zone) g->p.max_zone = (uint8_t)(z + 1 > 255 ? 255 : z + 1);
 }
 
-/* ChangeActiveColorSet: a pair from the first two thirds of the list, moved to its end */
+
 void tm_change_colors(tm_game *g) {
-  int f = tm_range(g, 1, 8);           /* (int)(13 * 0.66) */
+  int f = tm_range(g, 1, 8);
   uint8_t c = g->color_order[f];
   memmove(g->color_order + f, g->color_order + f + 1, (size_t)(12 - f));
   g->color_order[12] = c;
@@ -540,11 +543,11 @@ void tm_change_zone(tm_game *g) {
   g->styles[c] = g->styles[3];
   g->styles[3] = s;
   g->style = s;
-  g->color_wait = 18;                  /* ChangeActiveColorSet, 0.3 s later */
-  g->ev_zone = 1;
+  g->color_wait = 18;
+  g->ev_zone |= EV_ZONE_CHANGE;
 }
 
-/* AddExtraBricks: bricks in a row (style 1, drawn on their own) */
+
 void tm_close_bricks(tm_game *g, int x, int y, int n) {
   for (int i = 0; i < n; i++) {
     int idx = tm_index(g, x + i, y);
@@ -555,7 +558,7 @@ void tm_close_bricks(tm_game *g, int x, int y, int n) {
   }
 }
 
-/* CreateBonusZone: the other lane, through the door's hall */
+
 void tm_bonus_zone(tm_game *g, int door_x, int door_y) {
   if (g->bonus) return;
   g->snake_mode = 0;
@@ -572,7 +575,7 @@ void tm_bonus_zone(tm_game *g, int door_x, int door_y) {
   g->bonus = (uint8_t)type;
   g->build_y = door_y - (type == BONUS_RUN ? 3 : 6);
   g->lane_base[g->lane] = g->build_y;
-  /* the lane starts clean */
+
   for (int y = g->ring_top - TM_H; y < g->ring_top; y++)
     for (int x = 0; x < TM_LANE; x++) {
       int i = tm_index(g, g->lane_x + x, y);
@@ -584,12 +587,13 @@ void tm_bonus_zone(tm_game *g, int door_x, int door_y) {
   }
   g->lava_on = 0, g->lava_back = 1;
   g->bonus_active = 1, g->bonus_count = 0, g->bonus_len = type == BONUS_RUN ? 30 : 6;
+  g->ev_zone |= EV_ZONE_CHANGE;
   sec_pick p = next_section(g);
   p.inverted = !right;
   add_section(g, p);
 }
 
-/* the bonus zone's exit: close it behind (CloseZoneWithBricks) and climb on from there (DeactivateBonusZone) */
+
 void tm_end_bonus_zone(tm_game *g, int exit_x, int exit_y) {
   int cx = tm_cell(g->cam_x);
   if (g->bonus == BONUS_RUN) tm_close_bricks(g, cx - 1, exit_y, 3);
@@ -602,7 +606,7 @@ void tm_end_bonus_zone(tm_game *g, int exit_x, int exit_y) {
   if (g->bonus_left > 0) g->cd_bonus = tm_vary(g, g->bonus_cool, g->bonus_cool_var);
 }
 
-/* the arcade's beginning: three empty rooms, then the zone's first sections (GenerateFirstSections) */
+
 void tm_build_arcade_start(tm_game *g) {
   for (int t = 0; t < 15; t++)
     for (int i = 0; i < tm_section_count[t]; i++) g->order[tm_section_first[t] + i] = (uint16_t)(tm_section_first[t] + i);
