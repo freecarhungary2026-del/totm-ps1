@@ -1,95 +1,78 @@
-# Tomb of the Mask — PS1 Homebrew Port
+# Tomb of the Mask — PlayStation 1
 
-A native PlayStation 1 homebrew demake/port of **Tomb of the Mask**, built from scratch as a standalone bootable ISO (~950 KB).
+A native PlayStation 1 homebrew port of Tomb of the Mask.
 
-> Tested in DuckStation and PS1-compatible setups at 320×240 @ 60 FPS.
+## Package Contents
 
----
+- `src/` — full C source code
+- `include/` — shared headers
+- `tools/` — art and audio generator scripts
+- `Makefile` — PSn00bSDK build script
+- `iso.xml`, `system.cnf` — ISO layout and boot configuration
+- `LICENSE` — project license
 
-## Features
+## Playing
 
-- **Bootable PS1 ISO** (~950 KB)
-- **320×240 @ 60 FPS** native PS1 rendering
-- **Arcade mode** and **Stages** progression
-- **Masks system** with unlocks, equip states, and perks (e.g. *Cyclops: Coins +20%*)
-- **Shop, Missions, and Chest** menus
-- **Custom Level Editor** with 8 save slots and custom levels exclusive to this PS1 version
-- **PS1 Memory Card saving** (Slot 1 `.mcd` support with custom saving screen)
-- **Dash gameplay** with a **Shield** mechanic (`SHIELD (2)`)
-- **Audio:** 32-second looping Tomb of the Mask track + upgraded SFX
-- **Custom tile set** (blue/cyan chevron walls, hazard tiles, collectibles)
+1. Enter releases page.
+2. Download latest compiled iso.
+3. Boot `tombofthemask.iso` in a PlayStation emulator such as DuckStation, Mednafen, or PCSX-Redux.
+4. Alternatively, burn the ISO to a CD-R for use on a modded or backup-compatible console.
 
----
+The game has been tested in DuckStation at 320×240 with stable 60 FPS gameplay and menus, including dense stage 32.
 
 ## Controls
 
-### Menus
+| Input | Action |
+| --- | --- |
+| D-Pad | Move in gameplay / navigate menus |
+| Cross | Confirm / use shield in gameplay |
+| Circle | Back / cancel |
+| Start | Confirm / start / pause |
+| Select | Menu and system input |
 
-| Button | Action |
-|---|---|
-| **UP / DOWN** | Navigate menu |
-| **OK (Cross / X)** | Confirm / Start |
-| **BACK (Circle)** | Return / Pause |
+In gameplay, hold a direction to move and press Cross to activate a shield.
 
-### Gameplay
+## Features
 
-| Button | Action |
-|---|---|
-| **ARROWS** | Move / Dash direction |
-| **DASH** | Dash |
-| **OK** | Use Shield (2 charges) |
-| **BACK** | Pause |
-
----
-
-## Download & Run
-
-1. Go to the **Releases** tab and download the latest `.zip` / ISO package.
-2. Extract it and load the ISO/BIN+CUE in a PS1 emulator (e.g. **DuckStation**) or run on compatible PS1 hardware.
-3. For Memory Card saves, ensure **Memory Card Slot 1** is enabled.
-
----
+- 200 stages plus Arcade mode
+- Masks, upgrades, missions, shop, and chest systems
+- Custom stage editor
+- Save format version 5 with automatic migration from versions 1–4
+- PlayStation memory card save support
+- Demo playback on the start and title screens
 
 ## Building from Source
 
-Built using the PS1 homebrew toolchain (PSn00bSDK + `mkpsxiso`).
+Requirements:
 
-    git clone https://github.com/freecarhungary2026-del/totm-ps1.git
-    cd totm-ps1
-    make
+- PSn00bSDK 0.24 Linux release with the `mipsel-none-elf` toolchain and `mkpsxiso`
+- GNU Make
 
-The compiled ISO is generated using `iso.xml` and `mkpsxiso`.
+Build the ISO:
 
----
+```sh
+make -j4 SDK=/path/to/PSn00bSDK-0.24-Linux iso
+```
 
-## Project Structure
+If `SDK` is not specified, the Makefile uses its default toolchain path. The output is written to:
 
-    totm-ps1/
-    ├── src/          # Core game source (game, draw, audio, art, data)
-    ├── include/      # Header files
-    ├── tools/        # Build/packing tools
-    ├── Makefile      # Build configuration
-    ├── iso.xml       # mkpsxiso disc layout
-    └── README.md
+```text
+build/tombofthemask.iso
+```
 
----
+Other targets:
 
-## Notes
+```sh
+make -j4 SDK=/path/to/PSn00bSDK-0.24-Linux        # build executable only
+make clean                                        # remove build directory, including the ISO
+```
 
-- This is a **native PS1 homebrew rewrite/demake** — it does not emulate Android.
-- Custom levels, the custom level editor, and the shield mechanic are exclusive additions to this PS1 version.
-- Built and iterated in Google Cloud Shell.
+## Checksums
 
----
+- ISO SHA-256: `8715e0de98a7e2d587a95072c9787687356e46b650f60f67d5101c2a379f5bcd`
+- ISO MD5: `e2410d27dd044b2aea9ab36544f69da4`
+- ISO size: 1,307,712 bytes
 
-## Credits
+## License
 
-- **Original game:** PlaySide Studios
-- **PS1 port / demake:** [freecarhungary2026-del](https://github.com/freecarhungary2026-del)
-- **Toolchain:** PSn00bSDK / mkpsxiso
-
----
-
-## Disclaimer
-
-This is a non-commercial fan homebrew project. *Tomb of the Mask* and its original music/assets belong to their respective owners (PlaySide Studios). No affiliation with or endorsement by the original creators is implied.
+See `LICENSE` for licensing information.
