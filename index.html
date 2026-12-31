@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TOMB OF THE MASK — PS1 Homebrew Port</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+  <style>
+    /* ===== DARK PURPLE PS1 PALETTE ===== */
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      image-rendering: pixelated;
+    }
+
+    :root {
+      --bg-void: #020004;
+      --bg-screen: #070110;
+      --bg-box: #0c0219;
+      --bg-inset: #05000c;
+      --border-purple: #230b42;
+      --border-soft: #34135e;
+      --pillar-bright: #451a7a;
+      --pillar-mid: #2c0f52;
+      --pillar-dim: #190630;
+      --yellow: #f5e33b;
+      --yellow-dim: #b9a61f;
+      --white: #f4f2fc;
+      --text-dim: #b8afd4;
+      --purple-text: #6e46a8;
+    }
+
+    html {
+      background: var(--bg-void);
+      scroll-behavior: smooth;
+    }
+
+    body {
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 50% 30%, #0b0216 0%, #040008 60%, #000 100%);
+      color: var(--white);
+      font-family: 'Press Start 2P', monospace;
+      font-size: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 1rem;
+    }
+
+    /* ===== PS1 CRT SHELL ===== */
+    .crt-shell {
+      width: 100%;
+      max-width: 880px;
+      background: var(--bg-screen);
+      border: 3px solid var(--border-purple);
+      box-shadow:
+        0 0 0 2px #010002,
+        0 0 35px rgba(35, 11, 66, 0.65),
+        inset 0 0 80px rgba(0, 0, 0, 0.92);
+      position: relative;
+      overflow: hidden;
+      padding: 0.9rem 2.1rem 0.8rem;
+    }
+
+    /* Subtle CRT scanlines */
+    .crt-shell::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.22) 0px,
+        rgba(0, 0, 0, 0.22) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      z-index: 20;
+    }
+
+    /* Left & Right pixel pillars from the real PS1 menu */
+    .pillar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 14px;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        repeating-linear-gradient(
+          180deg,
+          var(--pillar-bright) 0px,
+          var(--pillar-bright) 4px,
+          transparent 4px,
+          transparent 10px,
+          var(--pillar-mid) 10px,
+          var(--pillar-mid) 16px,
+          transparent 16px,
+          transparent 22px,
+          var(--pillar-dim) 22px,
+          var(--pillar-dim) 26px,
+          transparent 26px,
+          transparent 34px
+        );
+      opacity: 0.75;
+    }
+    .pillar.left { left: 4px; }
+    .pillar.right { right: 4px; }
+
+    /* ===== REAL GAME TITLE IMAGE (CROPPED FROM SCREENSHOT) ===== */
+    .title-frame {
+      width: min(390px, 88%);
+      aspect-ratio: 360 / 104;
+      margin: 0 auto 0.7rem;
+      background: var(--bg-box);
+      border: 2px solid var(--border-purple);
+      box-shadow: inset 0 0 14px #000;
+      position: relative;
+      overflow: hidden;
+      z-index: 3;
+    }
+
+    .title-frame img {
+      position: absolute;
+      width: 235%;
+      max-width: none;
+      height: auto;
+      left: -67.5%;
+      top: -2%;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    /* ===== PAGE SYSTEM ===== */
+    .page {
+      display: none;
+      position: relative;
+      z-index: 3;
+      animation: pageIn 0.12s steps(2);
+    }
+
+    .page.active {
+      display: block;
+    }
+
+    @keyframes pageIn {
+      0% { opacity: 0.4; transform: translateY(2px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ===== MAIN MENU WINDOW ===== */
+    .menu-window {
+      background: var(--bg-box);
+      border: 2px solid var(--border-purple);
+      padding: 0.8rem 1rem 0.9rem;
+      box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.85);
+      position: relative;
+    }
+
+    /* Purple corner ticks */
+    .menu-window::before,
+    .menu-window::after {
+      content: '';
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-color: var(--pillar-bright);
+      border-style: solid;
+      pointer-events: none;
+    }
+    .menu-window::before {
+      top: -2px; left: -2px;
+      border-width: 2px 0 0 2px;
+    }
+    .menu-window::after {
+      bottom: -2px; right: -2px;
+      border-width: 0 2px 2px 0;
+    }
+
+    .hud-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--yellow);
+      font-size: 0.85rem;
+      margin-bottom: 0.55rem;
+    }
+
+    .hud-coins {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .coin-icon {
+      width: 13px;
+      height: 13px;
+      background: var(--yellow);
+      border: 2px solid #000;
+      box-shadow: inset 0 0 0 2px var(--yellow-dim);
+      display: inline-block;
+    }
+
+    .progress-track {
+      width: 48%;
+      height: 9px;
+      background: #120627;
+      border: 1px solid var(--border-soft);
+      margin: -0.25rem auto 0.75rem;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      width: 58%;
+      height: 100%;
+      background: var(--yellow);
+    }
+
+    /* ===== MENU LIST ===== */
+    .menu-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+    }
+
+    .menu-btn {
+      width: 100%;
+      background: transparent;
+      border: none;
+      font-family: 'Press Start 2P', monospace;
+      font-size: 0.76rem;
+      color: var(--white);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.38rem 0.55rem;
+      cursor: pointer;
+      text-align: left;
+      line-height: 1.4;
+    }
+
+    .menu-btn:hover {
+      background: rgba(69, 26, 122, 0.28);
+    }
+
+    .menu-btn .label {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .menu-btn .arrow {
+      display: inline-block;
+      width: 0.8em;
+      opacity: 0;
+    }
+
+    .menu-btn .stat {
+      color: var(--yellow);
+      font-size: 0.7rem;
+    }
+
+    /* Exact yellow selection bar from screenshot */
+    .menu-btn.selected {
+      background: var(--yellow);
+      color: #000;
+    }
+
+    .menu-btn.selected .stat {
+      color: #000;
+    }
+
+    .menu-btn.selected .arrow {
+      opacity: 1;
+    }
+
+    /* ===== SUB-PAGE LAYOUT ===== */
+    .sub-window {
+      background: var(--bg-box);
+      border: 2px solid var(--border-purple);
+      padding: 1rem 1.15rem;
+      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.88);
+      min-height: 310px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .sub-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--yellow);
+      font-size: 0.8rem;
+      border-bottom: 1px solid var(--border-soft);
+      padding-bottom: 0.55rem;
+      margin-bottom: 0.8rem;
+    }
+
+    .sub-body {
+      font-family: 'VT323', monospace;
+      font-size: 1.28rem;
+      color: var(--text-dim);
+      line-height: 1.4;
+      flex: 1;
+    }
+
+    .sub-body p {
+      margin-bottom: 0.65rem;
+    }
+
+    .sub-body strong {
+      color: var(--white);
+      font-weight: normal;
+    }
+
+    .sub-body ul {
+      list-style: none;
+      margin: 0.4rem 0 0.7rem;
+    }
+
+    .sub-body li {
+      padding: 0.15rem 0 0.15rem 1.3rem;
+      position: relative;
+    }
+
+    .sub-body li::before {
+      content: '▸';
+      position: absolute;
+      left: 0;
+      color: var(--yellow);
+    }
+
+    .sub-body code {
+      font-family: 'VT323', monospace;
+      background: var(--bg-inset);
+      color: var(--yellow);
+      padding: 0.08rem 0.35rem;
+      border: 1px solid var(--border-soft);
+      font-size: 1.1rem;
+      word-break: break-all;
+    }
+
+    .code-box {
+      background: var(--bg-inset);
+      border: 1px solid var(--border-soft);
+      color: var(--yellow);
+      font-family: 'VT323', monospace;
+      font-size: 1.1rem;
+      padding: 0.65rem 0.8rem;
+      margin: 0.5rem 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.35;
+    }
+
+    /* Real full screenshot preview in CREATORS / STAGES */
+    .real-shot {
+      width: min(430px, 100%);
+      margin: 0.55rem auto;
+      padding: 3px;
+      background: #000;
+      border: 2px solid var(--border-soft);
+    }
+
+    .real-shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .back-btn {
+      align-self: flex-start;
+      margin-top: 0.8rem;
+      background: var(--bg-inset);
+      color: var(--white);
+      border: 1px solid var(--border-soft);
+      font-family: 'Press Start 2P', monospace;
+      font-size: 0.64rem;
+      padding: 0.5rem 0.8rem;
+      cursor: pointer;
+    }
+
+    .back-btn:hover,
+    .back-btn:focus {
+      background: var(--yellow);
+      color: #000;
+      outline: none;
+    }
+
+    /* ===== BOTTOM COMMAND BAR ===== */
+    .bottom-bar {
+      position: relative;
+      z-index: 3;
+      text-align: center;
+      font-size: 0.72rem;
+      color: var(--white);
+      padding-top: 0.75rem;
+      letter-spacing: 0.04em;
+    }
+
+    .bottom-bar span {
+      margin: 0 0.45rem;
+    }
+
+    /* ===== RESPONSIVE ===== */
+    @media (max-width: 640px) {
+      .crt-shell {
+        padding: 0.75rem 1.35rem 0.65rem;
+      }
+      .menu-btn {
+        font-size: 0.62rem;
+        padding: 0.35rem 0.4rem;
+      }
+      .hud-row {
+        font-size: 0.7rem;
+      }
+      .bottom-bar {
+        font-size: 0.58rem;
+      }
+      .sub-body {
+        font-size: 1.12rem;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="crt-shell">
+    <div class="pillar left"></div>
+    <div class="pillar right"></div>
+
+    <!-- REAL GAME TITLE IMAGE CROPPED DIRECTLY FROM PROVIDED SCREENSHOT -->
+    <div class="title-frame">
+      <img
+        src="https://github.com/user-attachments/assets/b8649783-5cbb-4adc-8247-46a1f8cfac5c"
+        alt="TOMB OF THE MASK"
+      >
+    </div>
+
+    <!-- ============================================================
+         PAGE 1: MAIN MENU (DEFAULT)
+         ============================================================ -->
+    <section class="page active" id="page-menu">
+      <div class="menu-window">
+        <div class="hud-row">
+          <div>LEVEL 10</div>
+          <div class="hud-coins">
+            <span class="coin-icon"></span>
+            <span>100299</span>
+          </div>
+        </div>
+
+        <div class="progress-track">
+          <div class="progress-fill"></div>
+        </div>
+
+        <ul class="menu-list" id="menu-list">
+          <li>
+            <button class="menu-btn" data-page="arcade">
+              <span class="label"><span class="arrow">▶</span>ARCADE</span>
+              <span class="stat">BEST 9290</span>
+            </button>
+          </li>
+          <li>
+            <button class="menu-btn" data-page="stages">
+              <span class="label"><span class="arrow">▶</span>STAGES</span>
+              <span class="stat">200/200</span>
+            </button>
+          </li>
+          <li>
+            <button class="menu-btn" data-page="shop">
+              <span class="label"><span class="arrow">▶</span>SHOP</span>
+            </button>
+          </li>
+          <li>
+            <button class="menu-btn" data-page="masks">
+              <span class="label"><span class="arrow">▶</span>MASKS</span>
+            </button>
+          </li>
+          <li>
+            <button class="menu-btn" data-page="missions">
+              <span class="label"><span class="arrow">▶</span>MISSIONS</span>
+            </button>
+          </li>
+          <li>
+            <button class="menu-btn" data-page="chest">
+              <span class="label"><span class="arrow">▶</span>CHEST</span>
+            </button>
+          </li>
+          <li>
+            <button class="menu-btn" data-page="editor">
+              <span class="label"><span class="arrow">▶</span>EDITOR</span>
+              <span class="stat">1/8</span>
+            </button>
+          </li>
+          <li>
+            <button class="menu-btn selected" data-page="creators">
+              <span class="label"><span class="arrow">▶</span>CREATORS</span>
+            </button>
+          </li>
+          <li>
+            <button class="menu-btn" data-page="settings">
+              <span class="label"><span class="arrow">▶</span>SETTINGS</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         PAGE: ARCADE
+         ============================================================ -->
+    <section class="page" id="page-arcade">
+      <div class="sub-window">
+        <div class="sub-header">
+          <span>ARCADE</span>
+          <span>BEST 9290</span>
+        </div>
+        <div class="sub-body">
+          <p><strong>Fast arcade run</strong> with 60 FPS PS1 physics at 320×240.</p>
+          <ul>
+            <li>Hold a direction on the D-Pad to slide across mazes.</li>
+            <li>Press <strong>Cross (✕)</strong> to use your Shield (2 charges).</li>
+            <li>Collect coins to chain score before the timer runs out.</li>
+            <li>Start / Confirm: <strong>Start</strong> button.</li>
+          </ul>
+        </div>
+        <button class="back-btn" data-back>◀ BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         PAGE: STAGES
+         ============================================================ -->
+    <section class="page" id="page-stages">
+      <div class="sub-window">
+        <div class="sub-header">
+          <span>STAGES</span>
+          <span>200/200</span>
+        </div>
+        <div class="sub-body">
+          <p><strong>200 handcrafted stages</strong> packed into a ~950 KB bootable ISO.</p>
+          <ul>
+            <li>Progression saved to PS1 Memory Card Slot 1 (<code>.mcd</code>).</li>
+            <li>Save format <strong>version 5</strong> with automatic migration from v1–v4.</li>
+            <li>Demo playback runs on title/start screens.</li>
+          </ul>
+          <div class="real-shot">
+            <img
+              src="https://github.com/user-attachments/assets/b8649783-5cbb-4adc-8247-46a1f8cfac5c"
+              alt="Real PS1 menu capture"
+            >
+          </div>
+        </div>
+        <button class="back-btn" data-back>◀ BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         PAGE: SHOP
+         ============================================================ -->
+    <section class="page" id="page-shop">
+      <div class="sub-window">
+        <div class="sub-header">
+          <span>SHOP</span>
+          <span>100299 COINS</span>
+        </div>
+        <div class="sub-body">
+          <p>Spend collected coins on permanent upgrades and utility items:</p>
+          <ul>
+            <li><strong>Shield Capacity</strong> — add extra shield charges.</li>
+            <li><strong>Magnet Boost</strong> — pull nearby coins while sliding.</li>
+            <li><strong>Coin Multiplier</strong> — stack with mask bonuses.</li>
+          </ul>
+        </div>
+        <button class="back-btn" data-back>◀ BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         PAGE: MASKS
+         ============================================================ -->
+    <section class="page" id="page-masks">
+      <div class="sub-window">
+        <div class="sub-header">
+          <span>MASKS</span>
+          <span>EQUIP / UNLOCK</span>
+        </div>
+        <div class="sub-body">
+          <p>Each mask changes how you approach the mazes:</p>
+          <ul>
+            <li><strong>Cyclops</strong> — Coins +20% bonus.</li>
+            <li><strong>Iron Mask</strong> — Extra shield durability.</li>
+            <li><strong>Dash Mask</strong> — Faster start dash on slide.</li>
+          </ul>
+        </div>
+        <button class="back-btn" data-back>◀ BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         PAGE: MISSIONS
+         ============================================================ -->
+    <section class="page" id="page-missions">
+      <div class="sub-window">
+        <div class="sub-header">
+          <span>MISSIONS</span>
+          <span>ACTIVE</span>
+        </div>
+        <div class="sub-body">
+          <p>Complete objectives during Arcade and Stage runs:</p>
+          <ul>
+            <li>Collect a set number of coins in a single stage.</li>
+            <li>Clear stages without losing all shield charges.</li>
+            <li>Reach target scores in Arcade mode.</li>
+          </ul>
+        </div>
+        <button class="back-btn" data-back>◀ BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         PAGE: CHEST
+         ============================================================ -->
+    <section class="page" id="page-chest">
+      <div class="sub-window">
+        <div class="sub-header">
+          <span>CHEST</span>
+          <span>REWARDS</span>
+        </div>
+        <div class="sub-body">
+          <p>Open chests using coins or stage milestones to unlock:</p>
+          <ul>
+            <li>New mask skins and color variants.</li>
+            <li>Bonus shield slots and coin boosts.</li>
+            <li>Extra creator slots for the Stage Editor.</li>
+          </ul>
+        </div>
+        <button class="back-btn" data-back>◀ BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         PAGE: EDITOR
+         ============================================================ -->
+    <section class="page" id="page-editor">
+      <div class="sub-window">
+        <div class="sub-header">
+          <span>EDITOR</span>
+          <span>SLOTS 1/8</span>
+        </div>
+        <div class="sub-body">
+          <p><strong>Custom stage editor</strong> built into the PS1 ISO:</p>
+          <ul>
+            <li>Place walls, coins, hazards, and spawn points on the grid.</li>
+            <li>Save up to 8 custom stages on Memory Card Slot 1.</li>
+            <li>Playtest directly from the editor menu.</li>
+          </ul>
+        </div>
+        <button class="back-btn" data-back>◀ BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         PAGE: CREATORS
+         ============================================================ -->
+    <section class="page" id="page-creators">
+      <div class="sub-window">
+        <div class="sub-header">
+          <span>CREATORS / PROJECT INFO</span>
+          <span>PS1 ISO</span>
+        </div>
+        <div class="sub-body">
+          <p><strong>totm-ps1</strong> — native PlayStation 1 homebrew port built from scratch with PSn00bSDK 0.24.</p>
+          <ul>
+            <li>Resolution: <strong>320×240 @ 60 FPS</strong></li>
+            <li>Tested in DuckStation, Mednafen, PCSX-Redux</li>
+            <li>Repo: <code>github.com/freecarhungary2026-del/totm-ps1</code></li>
+          </ul>
+          <div class="code-box">make -j4 SDK=/path/to/PSn00bSDK-0.24-Linux iso
+
+ISO SHA-256:
+8715e0de98a7e2d587a95072c9787687356e46b650f60f67d5101c2a379f5bcd
+
+ISO MD5: e2410d27dd044b2aea9ab36544f69da4
+Size: 1,307,712 bytes</div>
+        </div>
+        <button class="back-btn" data-back>◀ BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         PAGE: SETTINGS
+         ============================================================ -->
+    <section class="page" id="page-settings">
+      <div class="sub-window">
+        <div class="sub-header">
+          <span>SETTINGS</span>
+          <span>SYSTEM</span>
+        </div>
+        <div class="sub-body">
+          <p><strong>Audio &amp; Input</strong></p>
+          <ul>
+            <li>Music: 32-second looping Tomb of the Mask track.</li>
+            <li>SFX: upgraded PS1 SPU sound effects.</li>
+            <li>Controls: D-Pad move/navigate · ✕ confirm/shield · ○ back · Start pause · Select system input.</li>
+            <li>Memory Card Slot 1 enabled for saves.</li>
+          </ul>
+        </div>
+        <button class="back-btn" data-back>◀ BACK TO MENU</button>
+      </div>
+    </section>
+
+    <!-- ===== BOTTOM COMMAND STRIP ===== -->
+    <footer class="bottom-bar" id="bottom-bar">
+      <span>UP DOWN CHOOSE</span>
+      <span>OK START</span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const menuButtons = Array.from(document.querySelectorAll('#menu-list .menu-btn'));
+      const pages = Array.from(document.querySelectorAll('.page'));
+      const bottomBar = document.getElementById('bottom-bar');
+      let selectedIndex = menuButtons.findIndex(btn => btn.classList.contains('selected'));
+      if (selectedIndex < 0) selectedIndex = 0;
+
+      function updateSelection(newIndex) {
+        selectedIndex = (newIndex + menuButtons.length) % menuButtons.length;
+        menuButtons.forEach((btn, idx) => {
+          btn.classList.toggle('selected', idx === selectedIndex);
+        });
+      }
+
+      function showPage(pageId) {
+        const target = document.getElementById('page-' + pageId) || document.getElementById('page-menu');
+        pages.forEach(p => p.classList.toggle('active', p === target));
+
+        if (pageId === 'menu') {
+          bottomBar.innerHTML = '<span>UP DOWN CHOOSE</span><span>OK START</span>';
+          history.replaceState(null, '', '#menu');
+        } else {
+          bottomBar.innerHTML = '<span>OK SELECT</span><span>BACK RETURN</span>';
+          history.replaceState(null, '', '#' + pageId);
+        }
+      }
+
+      // Click menu button -> open its own page
+      menuButtons.forEach((btn, idx) => {
+        btn.addEventListener('mouseenter', () => updateSelection(idx));
+        btn.addEventListener('click', () => {
+          updateSelection(idx);
+          showPage(btn.dataset.page);
+        });
+      });
+
+      // Back buttons
+      document.querySelectorAll('[data-back]').forEach(btn => {
+        btn.addEventListener('click', () => showPage('menu'));
+      });
+
+      // Keyboard PS1-style navigation
+      document.addEventListener('keydown', (e) => {
+        const menuActive = document.getElementById('page-menu').classList.contains('active');
+
+        if (menuActive) {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            updateSelection(selectedIndex + 1);
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            updateSelection(selectedIndex - 1);
+          } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            showPage(menuButtons[selectedIndex].dataset.page);
+          }
+        } else {
+          if (e.key === 'Escape' || e.key === 'Backspace') {
+            e.preventDefault();
+            showPage('menu');
+          }
+        }
+      });
+
+      // Hash routing on load / back-forward
+      function handleHash() {
+        const hash = location.hash.replace('#', '') || 'menu';
+        showPage(hash);
+      }
+
+      window.addEventListener('hashchange', handleHash);
+      handleHash();
+    })();
+  </script>
+</body>
+</html>
